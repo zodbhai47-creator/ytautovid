@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 5 complete — October 2026_
+_Last updated: Phase 6 complete — October 2026_
 
 ## Done
 
@@ -342,12 +342,12 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
 - **One renderer:** `src/lib/hm/renderFrame.ts` exposes
   `renderFrame(ctx, timeline, t, sources)`. It is a pure function of timeline time: main track,
   B-roll, look, then captions. Map and graphic renderers plug into the same ordered loop in
-  Phases 7–8. The canvas clears to a dark cinematic backdrop when no video covers the frame.
+  Phase 6. The canvas clears to a dark cinematic backdrop when no video covers the frame.
 - **Frame sources:** `FrameSource` is the decode boundary (`getFrame(assetId, srcTime)` plus
   optional `prepare`/`destroy`). `PreviewSource` pools one video/image per asset, plays active
   clips in real time, seeks while paused, preloads the next two upcoming clips and pauses unused
-  videos. `ExportSource` is intentionally deferred to Phase 6, where MediaBunny supplies decoded
-  samples through the same interface.
+  videos. Phase 6 adds `ExportSource`, where MediaBunny supplies decoded samples through the same
+  interface.
 - **Motion:** `ease.ts` provides linear, cubic and exponential easing with an 8–14 frame default
   (`0.37 s`). `motion.ts` implements punch-in, zoom, pan, deterministic sine/cosine shake, Dutch
   angle and image Ken Burns. Every value is derived from `t`, so preview and export cannot drift.
@@ -386,28 +386,77 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
 - **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines; the largest files
   are `src/lib/ingest.ts` at 294 and `src/components/Player.tsx` at 290.
 
-## Next — Phase 6 (awaiting sign-off)
+### Phase 6 — Graphics, animated maps + MediaBunny ExportSource
+- **Graphics registry:** `src/lib/hm/graphics/` implements every `GraphicTemplate` in the timeline
+  type — `lowerThird`, `kineticTitle`, `chapterTitle`, `quoteCard`, `statCounter`, `bulletList`,
+  `timeline`, `barCompare`, `callout`, `progressBar`, `highlightBox`, `splitScreen`, `dateStamp`,
+  `sourceTag` and `subscribeCta`. Templates use only `props`, the normalized `box` and local item
+  time. One wrapper adds fade/slide/wipe/type entrances and fade/slide/wipe exits with
+  `easeOutCubic`; wipe/type alone clip to the box, so pointers and callout labels can extend
+  outside it. Accent colour comes from `props.accent` and all text stays inside the safe box.
+- **Map layer:** `src/lib/hm/maps/` bundles `world-atlas` `countries-110m` and `land-110m` through
+  `topojson-client` (no tiles, keys or remote requests). `d3-geo` provides mercator, naturalEarth
+  and orthographic globe projections. Camera keyframes interpolate centre (shortest longitude)
+  and zoom with `easeInOutCubic`; country fills use Natural Earth names; pins reveal with rings and
+  labels; routes are great-circle arcs from `geoInterpolate` in solid or dashed variants. Themes:
+  dark, light and parchment, each with its own route/pin accent.
+- **Render order:** `renderFrame` now draws main → B-roll → maps → graphics → look → captions.
+  Maps and graphics are read directly from timeline tracks and are pure functions of `t`.
+- **ExportSource:** `src/lib/hm/exportSource.ts` uses MediaBunny `Input` +
+  `CanvasSink` with `BlobSource` for IndexedDB files or `UrlSource` for stock assets. Images are
+  loaded separately (including object URLs). `warm(assetId, srcTime)` decodes an exact frame,
+  `warmTimelineFrame(timeline, t, lookahead)` pre-warms every active/upcoming visual clip,
+  `getFrame` satisfies the existing synchronous `FrameSource` contract, and `failureFor`/`destroy`
+  expose readable failures and release decoders/object URLs. Export loops await `warm` before
+  `renderFrame`, so preview and export share one renderer.
+- **Render lab:** `/dev/render` keeps the 22 s motion timeline and adds a 40.8 s graphics/maps tab
+  with all 15 templates in 2 s slots and three 3.6 s map scenes (Mercator, Natural Earth, globe).
+  The graphics underlay is a clean synthetic plate so overlays can be judged without uploads.
 
-- MediaBunny decode/export behind `ExportSource`, using the exact `renderFrame` output, audio
-  mixing and the `renderFrame` transition/look/caption pipeline. Manual timeline editing stays
-  Phase 9.
-- Promote the throwaway auth/provider/API/browser harnesses into a committed `npm run test:api`
-  plus a browser smoke test (needs a bundled TS test entry; see Known issues).
+### Verification evidence (Phase 6)
+
+- **Graphics/map contact sheet (CDP, Vite dev):** 18/18 sampled frames populated; every template
+  and map changed the rendered frame (smallest contribution: progress bar at 6,453 pixels), and
+  map layers changed all 921,600 pixels as expected for full-frame layers. Re-rendering all 18
+  samples in reverse order produced identical frame hashes: deterministic, no order dependence.
+- **ExportSource (CDP):** 6/6 checks passed with a real 3 s 640×360 H.264 fixture: `BlobSource`
+  decoded frames at 0.5 s and 1.5 s (different frame signatures), synchronous `getFrame` returned
+  the warmed canvases, `UrlSource` decoded at 2.0 s, a 200×100 image blob loaded through
+  `loadBlob`, and `warmTimelineFrame` + `renderFrame` painted all sampled pixels. No decoder
+  failure was reported; first warm took 67 ms.
+- **Render lab regression:** the graphics tab exposed 15 template cards + 3 map cards (21 cards
+  including feature notes) with a 40.8 s range; seeking to 36 s rendered the Natural Earth scene,
+  and playback/seek produced no console errors.
+- **Build/lint:** `npm run build` passes (`tsc -b && vite build`); oxlint reports only the
+  pre-existing effect/export warnings (no new Phase 6 warnings).
+- **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines; the largest is
+  still `src/lib/ingest.ts` at 294.
+
+## Next — Phase 7 (awaiting sign-off)
+
+- Full export pipeline: mix voice/music/SFX, encode through MediaBunny using `ExportSource` and the
+  exact `renderFrame` output, and persist MP4/WebM files with progress/error UI. Manual timeline
+  editing stays Phase 9.
+- Emit graphics/maps from timeline assembly using the existing style fields (`enabledGraphics`,
+  `graphicsDensity`, `maps`); the renderer and samples are ready, but generated projects do not
+  request them yet.
+- Promote the throwaway auth/provider/API/browser/renderer harnesses into committed test scripts
+  (needs a bundled TS test entry; see Known issues).
 
 ## Known issues / notes
 
-- Preview and future export now share `renderFrame`. Maps, graphic overlays, music and SFX are
-  still unrendered/placeholder tracks; maps and graphics arrive in Phases 7–8, audio mixing with
-  export in Phase 6. Manual timeline editing remains Phase 9.
-- `ExportSource` (MediaBunny) is not implemented yet. Phase 6 adds it without changing
-  `FrameSource` or the renderer; until then the preview is the only `FrameSource` consumer.
+- Preview and export share `renderFrame`. Maps and graphics now render, but `assembleTimeline`
+  does not emit them yet; only the render lab exercises the full overlay set. Music/SFX remain
+  unrendered, and no MP4/WebM export UI is wired. Manual timeline editing remains Phase 9.
+- `ExportSource` is implemented and verified, but the app does not yet have an export button or
+  audio mixdown; it is the decode/preparation layer for that next step.
 - Uploaded files live only in the current browser profile (IndexedDB). Clearing site data
   deletes them; there is no cloud sync. The 4 GB per-file cap and browser quota are enforced.
 - `api/_auth.ts` starts with `_`; it is a helper module, not a public endpoint.
 - No committed test runner yet. Phase 1 auth (17 checks), Phase 2 providers (47), Phase 3 ingest
-  (26), Phase 4 API (8), Phase 4 browser flow (43), Phase 5 render lab (11) and Phase 5 project
-  preview (6) ran from throwaway scripts in the OS temp folder. Promoting them needs a bundled TS
-  test entry so Node can resolve the extensionless API imports.
+  (26), Phase 4 API (8), Phase 4 browser flow (43), Phase 5 render lab (11), Phase 5 project
+  preview (6) and Phase 6 renderer/export checks ran from throwaway scripts in the OS temp folder.
+  Promoting them needs a bundled TS test entry so Node can resolve the extensionless API imports.
 - A provider may be unreachable from the deployment region (for example a proxy that only
   allows certain IPs). The Test button reports the transport failure rather than guessing.
 - `npm install` reports dev-tooling audit warnings and npm 11 blocked esbuild's postinstall;

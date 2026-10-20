@@ -1,6 +1,8 @@
 import type { Timeline, VideoItem } from '@/types/timeline'
 import { drawCaptions } from '@/lib/hm/captions'
+import { drawGraphicItem } from '@/lib/hm/graphics'
 import { drawLook, lookFilter } from '@/lib/hm/look'
+import { drawMapItem } from '@/lib/hm/maps/drawMap'
 import { motionAt, sourceTimeAt } from '@/lib/hm/motion'
 import { sourceSize, type FrameSource } from '@/lib/hm/source'
 import { transitionAt } from '@/lib/hm/transitions'
@@ -92,10 +94,10 @@ function drawVideoItem(
 }
 
 /**
- * The single renderer used by preview and (from Phase 6) export.
+ * The single renderer used by preview and export.
  *
- * Order: main/B-roll tracks in timeline order, then look, then captions. Map and
- * graphic renderers plug into the same track loop in later phases.
+ * Order: main/B-roll, maps, graphics, look, then captions. Every layer reads
+ * the HyperMotion Timeline directly, so preview and export cannot drift apart.
  */
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
@@ -112,12 +114,27 @@ export function renderFrame(
   ctx.clearRect(0, 0, timeline.width, timeline.height)
   paintBackdrop(ctx, timeline)
 
-  // Main and B-roll first; map and graphic renderers plug in here in Phases 7-8.
   for (const type of ['main', 'broll'] as const) {
     for (const track of timeline.tracks) {
       if (track.type !== type) continue
       const item = track.items.find((entry) => t >= entry.start && t < entry.end)
       if (item) drawVideoItem(ctx, timeline, item, t, frameSources)
+    }
+  }
+
+  for (const track of timeline.tracks) {
+    if (track.type !== 'maps') continue
+    for (const item of track.items) {
+      if (t >= item.start && t < item.end) drawMapItem(ctx, item, t, timeline.width, timeline.height)
+    }
+  }
+
+  for (const track of timeline.tracks) {
+    if (track.type !== 'graphics') continue
+    for (const item of track.items) {
+      if (t >= item.start && t < item.end) {
+        drawGraphicItem(ctx, item, t, timeline.width, timeline.height)
+      }
     }
   }
 

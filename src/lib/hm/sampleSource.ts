@@ -35,8 +35,15 @@ export class SampleFrameSource implements FrameSource {
     const canvas = this.canvasFor(assetId)
     const ctx = canvas.getContext('2d')
     if (!ctx) return canvas
-    const index = assetId === 'base' ? 0 : Math.max(0, Number(assetId.replace('clip-', '')) - 1)
-    const palette = PALETTES[index % PALETTES.length]!
+    const graphicsPlate = assetId === 'graphics-base'
+    const index = graphicsPlate
+      ? 0
+      : assetId === 'base'
+        ? 0
+        : Math.max(0, Number(assetId.replace('clip-', '')) - 1)
+    const palette = graphicsPlate
+      ? (['#07050d', '#22103f', '#a78bfa'] as const)
+      : PALETTES[index % PALETTES.length]!
     const clip = SAMPLE_CLIPS[index % SAMPLE_CLIPS.length]
 
     const background = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT)
@@ -47,7 +54,7 @@ export class SampleFrameSource implements FrameSource {
     ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
     ctx.save()
-    ctx.globalAlpha = 0.22
+    ctx.globalAlpha = graphicsPlate ? 0 : 0.22
     ctx.strokeStyle = palette[2]
     ctx.lineWidth = 1
     for (let x = -HEIGHT; x < WIDTH + HEIGHT; x += 64) {
@@ -70,6 +77,26 @@ export class SampleFrameSource implements FrameSource {
     ctx.arc(1030 - drift * 0.35, 520, 240, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
+
+    if (graphicsPlate) {
+      const glow = ctx.createRadialGradient(WIDTH * 0.5, HEIGHT * 0.46, 40, WIDTH * 0.5, HEIGHT * 0.46, 520)
+      glow.addColorStop(0, 'rgba(192,132,252,0.13)')
+      glow.addColorStop(1, 'rgba(192,132,252,0)')
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, WIDTH, HEIGHT)
+      ctx.save()
+      ctx.strokeStyle = 'rgba(196,181,253,0.14)'
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.arc(WIDTH * 0.5, HEIGHT * 0.5, 210 + Math.sin(srcTime * 0.7) * 8, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.globalAlpha = 0.1
+      ctx.beginPath()
+      ctx.arc(WIDTH * 0.5, HEIGHT * 0.5, 310, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+      return canvas
+    }
 
     ctx.save()
     ctx.translate(WIDTH / 2, HEIGHT / 2)
