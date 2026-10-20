@@ -14,6 +14,20 @@ export type PipelineStep =
   | 'assemble'
   | 'validate'
 
+export interface StyleOverrides {
+  accent?: string
+  graphicsDensity?: 'low' | 'medium' | 'high'
+  maps?: boolean
+  avgBeat?: number
+  maxBroll?: number
+  silenceCut?: number
+  removeFillers?: boolean
+  brollDensity?: number
+  musicGainDb?: number
+  duckAmountDb?: number
+  normalizeLufs?: -14 | -16
+}
+
 export interface Project {
   id: string
   name: string
@@ -26,6 +40,7 @@ export interface Project {
   timeline?: Timeline
   assets: AssetRef[] // uploaded + downloaded media (blobs live in IndexedDB)
   exports: { id: string; createdAt: number; blobKey: string; format: 'mp4' | 'webm' }[]
+  styleOverrides?: StyleOverrides
 }
 
 export interface AssetRef {
@@ -50,6 +65,23 @@ export interface Credit {
   pageUrl: string
 }
 
+export type TrackKey =
+  | 'graphics'
+  | 'maps'
+  | 'broll'
+  | 'main'
+  | 'captions'
+  | 'voice'
+  | 'music'
+  | 'sfx'
+
+/** Per-track editor state. Lives in the timeline so hide/mute/lock survive reloads. */
+export interface TrackState {
+  locked?: boolean
+  hidden?: boolean
+  muted?: boolean
+}
+
 export interface Timeline {
   version: 1
   fps: 30 | 60
@@ -62,6 +94,7 @@ export interface Timeline {
   audio: AudioMix
   look: Look
   words: Word[] // transcript, timeline-time (after cuts)
+  trackState?: Partial<Record<TrackKey, TrackState>>
 }
 
 export interface Word {

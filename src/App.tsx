@@ -22,10 +22,10 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route element={<ProtectedRoute />}>
               <Route path="/dev/render" element={<RenderLabPage />} />
+              <Route path="/editor/:id" element={<EditorPage />} />
               <Route element={<AppShell />}>
                 <Route index element={<DashboardPage />} />
                 <Route path="project/:id" element={<ProjectPage />} />
-                <Route path="editor/:id" element={<EditorPage />} />
                 <Route path="library" element={<LibraryPage />} />
                 <Route path="styles" element={<StylesPage />} />
                 <Route path="settings" element={<SettingsPage />} />

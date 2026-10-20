@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Maximize2, Minimize2, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Timeline } from '@/types/timeline'
 import type { FrameSource } from '@/lib/hm/source'
 import { renderFrame } from '@/lib/hm/renderFrame'
-import { cn, formatTimecode } from '@/lib/utils'
+import { cn } from '@/lib/utils'
+import { PlayerControls } from './PlayerControls'
+
+export interface PlayerSeekRequest {
+  time: number
+  nonce: number
+}
 
 export interface PlayerProps {
   timeline: Timeline
@@ -11,19 +16,34 @@ export interface PlayerProps {
   /** Optional voice/mix track. Video clips are always previewed muted. */
   audioUrl?: string
   className?: string
+  /** A programmatic seek request. Playback updates never feed back into this. */
+  seekRequest?: PlayerSeekRequest
+  /** Called on every seek and at 30 fps while playing. */
+  onTime?: (time: number) => void
+  /** Editor-only overlays (handles, guides) rendered above the canvas. */
+  overlay?: ReactNode
 }
 
 function clampRate(value: number): number {
   return Math.max(0.25, Math.min(4, value))
 }
 
-export function Player({ timeline, sources, audioUrl, className }: PlayerProps) {
+export function Player({
+  timeline,
+  sources,
+  audioUrl,
+  className,
+  seekRequest,
+  onTime,
+  overlay,
+}: PlayerProps) {
   const shellRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
   const timeRef = useRef(0)
   const rateRef = useRef(0)
   const mutedRef = useRef(false)
+  const onTimeRef = useRef(onTime)
   const dirtyRef = useRef(true)
   const controlsRef = useRef({ seek: (_value: number) => undefined as void, setRate: (_value: number) => undefined as void })
   const [time, setTime] = useState(0)
@@ -32,14 +52,16 @@ export function Player({ timeline, sources, audioUrl, className }: PlayerProps) 
   const [fullscreen, setFullscreen] = useState(false)
 
   const duration = Math.max(0.1, timeline.duration)
-  const playing = rate !== 0
-  const fill = `${Math.min(100, (time / duration) * 100).toFixed(2)}%`
-  const sliderStyle = useMemo(() => ({ '--ae-fill': fill }) as CSSProperties, [fill])
+
+  useEffect(() => {
+    onTimeRef.current = onTime
+  }, [onTime])
 
   const setRate = (value: number) => {
     if (value > 0 && timeRef.current >= duration - 0.02) {
       timeRef.current = 0
       setTime(0)
+      onTimeRef.current?.(0)
       if (audioRef.current) audioRef.current.currentTime = 0
     }
     rateRef.current = value
@@ -51,6 +73,7 @@ export function Player({ timeline, sources, audioUrl, className }: PlayerProps) 
     const next = Math.max(0, Math.min(duration, value))
     timeRef.current = next
     setTime(next)
+    onTimeRef.current?.(next)
     dirtyRef.current = true
     const audio = audioRef.current
     if (audio) audio.currentTime = next
@@ -59,6 +82,27 @@ export function Player({ timeline, sources, audioUrl, className }: PlayerProps) 
   useEffect(() => {
     controlsRef.current = { seek, setRate }
   })
+
+  useEffect(() => {
+    if (!seekRequest) return
+    const next = Math.max(0, Math.min(duration, seekRequest.time))
+    timeRef.current = next
+    setTime(next)
+    onTimeRef.current?.(next)
+    dirtyRef.current = true
+    if (audioRef.current) audioRef.current.currentTime = next
+    // A new request object is the signal; playback updates never mutate it.
+  }, [seekRequest, duration])
+
+  // Paint immediately on a seek too: background tabs can throttle rAF, and an
+  // explicit seek should always show its exact frame.
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx) return
+    sources.prepare?.(timeRef.current, false, 0)
+    renderFrame(ctx, timeline, timeRef.current, sources)
+    dirtyRef.current = false
+  }, [seekRequest, sources, timeline])
 
   useEffect(() => {
     const style = timeline.captions.style
@@ -130,6 +174,7 @@ export function Player({ timeline, sources, audioUrl, className }: PlayerProps) 
         timeRef.current = next
         if (now - lastReact > 1000 / 30) {
           setTime(next)
+          onTimeRef.current?.(next)
           lastReact = now
         }
       }
@@ -172,15 +217,6 @@ export function Player({ timeline, sources, audioUrl, className }: PlayerProps) 
     mutedRef.current = muted
   }, [muted])
 
-  // Paint a first frame even when the tab is backgrounded and rAF is paused.
-  useEffect(() => {
-    const ctx = canvasRef.current?.getContext('2d')
-    if (!ctx) return
-    sources.prepare?.(timeRef.current, false, 0)
-    renderFrame(ctx, timeline, timeRef.current, sources)
-    dirtyRef.current = false
-  }, [sources, timeline])
-
   const toggleFullscreen = async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -212,79 +248,21 @@ export function Player({ timeline, sources, audioUrl, className }: PlayerProps) 
         <audio ref={audioRef} src={audioUrl} preload="auto" playsInline className="hidden" />
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/90 via-black/55 to-transparent px-3 pb-2.5 pt-8">
-        <input
-          type="range"
-          min={0}
-          max={duration}
-          step={0.01}
-          value={time}
-          onChange={(event) => seek(Number(event.target.value))}
-          className="ae-range"
-          style={sliderStyle}
-          aria-label="Player playhead"
-        />
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setRate(rate === 0 ? 1 : 0)}
-              aria-label={playing ? 'Pause' : 'Play'}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition hover:bg-white/20"
-            >
-              {playing ? (
-                <Pause aria-hidden className="h-3.5 w-3.5" />
-              ) : (
-                <Play aria-hidden className="h-3.5 w-3.5 translate-x-px" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => seek(0)}
-              aria-label="Restart"
-              className="rounded p-1.5 text-white/70 transition hover:bg-white/10 hover:text-white"
-            >
-              <RotateCcw aria-hidden className="h-3.5 w-3.5" />
-            </button>
-            <span className="font-mono text-[10px] text-white/80 sm:text-[11px]">
-              {formatTimecode(time, timeline.fps)}{' '}
-              <span className="text-white/40">/ {formatTimecode(duration, timeline.fps)}</span>
-            </span>
-            {rate < 0 ? (
-              <span className="rounded border border-accent/40 bg-accent/15 px-1 py-0.5 font-mono text-[9px] text-accent-soft">
-                J · −2×
-              </span>
-            ) : rate > 1 ? (
-              <span className="rounded border border-accent/40 bg-accent/15 px-1 py-0.5 font-mono text-[9px] text-accent-soft">
-                L · {rate}×
-              </span>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-1">
-            <span className="mr-1 hidden font-mono text-[9px] text-white/35 sm:inline">J K L · Space</span>
-            <button
-              type="button"
-              onClick={() => setMuted((value) => !value)}
-              aria-label={muted ? 'Unmute' : 'Mute'}
-              className="rounded p-1.5 text-white/70 transition hover:bg-white/10 hover:text-white"
-            >
-              {muted ? <VolumeX aria-hidden className="h-3.5 w-3.5" /> : <Volume2 aria-hidden className="h-3.5 w-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              className="rounded p-1.5 text-white/70 transition hover:bg-white/10 hover:text-white"
-            >
-              {fullscreen ? (
-                <Minimize2 aria-hidden className="h-3.5 w-3.5" />
-              ) : (
-                <Maximize2 aria-hidden className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+      {overlay ? <div className="pointer-events-none absolute inset-0 z-20">{overlay}</div> : null}
+
+      <PlayerControls
+        time={time}
+        duration={duration}
+        fps={timeline.fps}
+        rate={rate}
+        muted={muted}
+        fullscreen={fullscreen}
+        onSeek={seek}
+        onTogglePlay={() => setRate(rate === 0 ? 1 : 0)}
+        onRestart={() => seek(0)}
+        onToggleMute={() => setMuted((value) => !value)}
+        onToggleFullscreen={() => void toggleFullscreen()}
+      />
     </div>
   )
 }

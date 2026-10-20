@@ -115,6 +115,7 @@ export function renderFrame(
   paintBackdrop(ctx, timeline)
 
   for (const type of ['main', 'broll'] as const) {
+    if (timeline.trackState?.[type]?.hidden) continue
     for (const track of timeline.tracks) {
       if (track.type !== type) continue
       const item = track.items.find((entry) => t >= entry.start && t < entry.end)
@@ -122,24 +123,28 @@ export function renderFrame(
     }
   }
 
-  for (const track of timeline.tracks) {
-    if (track.type !== 'maps') continue
-    for (const item of track.items) {
-      if (t >= item.start && t < item.end) drawMapItem(ctx, item, t, timeline.width, timeline.height)
+  if (!timeline.trackState?.maps?.hidden) {
+    for (const track of timeline.tracks) {
+      if (track.type !== 'maps') continue
+      for (const item of track.items) {
+        if (t >= item.start && t < item.end) drawMapItem(ctx, item, t, timeline.width, timeline.height)
+      }
     }
   }
 
-  for (const track of timeline.tracks) {
-    if (track.type !== 'graphics') continue
-    for (const item of track.items) {
-      if (t >= item.start && t < item.end) {
-        drawGraphicItem(ctx, item, t, timeline.width, timeline.height)
+  if (!timeline.trackState?.graphics?.hidden) {
+    for (const track of timeline.tracks) {
+      if (track.type !== 'graphics') continue
+      for (const item of track.items) {
+        if (t >= item.start && t < item.end) {
+          drawGraphicItem(ctx, item, t, timeline.width, timeline.height)
+        }
       }
     }
   }
 
   drawLook(ctx, timeline, t)
-  drawCaptions(ctx, timeline, t)
+  if (!timeline.trackState?.captions?.hidden) drawCaptions(ctx, timeline, t)
   ctx.restore()
 }
 

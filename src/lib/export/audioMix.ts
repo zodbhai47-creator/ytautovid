@@ -114,7 +114,8 @@ export async function mixTimelineAudio(
   }
 
   let used = false
-  const voiceBuffer = await load(timeline.audio.voice.assetId)
+  const states = timeline.trackState
+  const voiceBuffer = states?.voice?.muted ? null : await load(timeline.audio.voice.assetId)
   if (voiceBuffer) {
     const voiceGain = context.createGain()
     voiceGain.gain.value = dbToGain(timeline.audio.voice.gainDb)
@@ -123,7 +124,7 @@ export async function mixTimelineAudio(
     used = true
   }
 
-  if (timeline.audio.music) {
+  if (timeline.audio.music && !states?.music?.muted) {
     const musicBuffer = await load(timeline.audio.music.assetId)
     if (musicBuffer) {
       const music = timeline.audio.music
@@ -145,7 +146,7 @@ export async function mixTimelineAudio(
     }
   }
 
-  for (const cue of timeline.audio.sfx) {
+  for (const cue of states?.sfx?.muted ? [] : timeline.audio.sfx) {
     if (cue.at >= duration) continue
     const buffer = await load(cue.assetId)
     if (!buffer) continue

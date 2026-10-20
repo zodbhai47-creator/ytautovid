@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 7 complete — October 2026_
+_Last updated: Phase 8 complete — October 2026_
 
 ## Done
 
@@ -516,13 +516,87 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
   effect/export warnings. Every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines; the largest is
   still `src/lib/ingest.ts` at 294 (`assembleGraphics.ts` is 292).
 
-## Next — Phase 8 (awaiting sign-off)
+### Phase 8 — CapCut-style advanced editor
+- **Full-screen editor:** `/editor/:id` renders outside `AppShell` with an `EditorHeader`, left panel
+  tabs (Media, Stock, Graphics, Maps, Text, Music, SFX, Captions), the shared Phase 5 player in the
+  centre, an Inspector on the right and a multi-track timeline below. The timeline track order is
+  Graphics, Maps, B-roll, Main, Captions, Voice, Music, SFX.
+- **Timeline source of truth:** every edit mutates `Timeline` JSON through `editorStore` and
+  `timelineOps`; preview and export still consume the same object through `renderFrame`.
+  Track lock/hide/mute live in optional `Timeline.trackState`, so older projects load unchanged.
+- **Navigation and selection:** Ctrl+wheel zooms, the ruler and draggable playhead seek, `N` toggles
+  snapping to the playhead, clip edges and caption word boundaries, and clicking/Shift-clicking or
+  marquee-dragging selects clips. Clips drag across compatible tracks, trim against source limits,
+  split with `S`, delete with `Del`, ripple-delete with `Shift+Del`, duplicate with `Ctrl+D`, copy/
+  paste, and undo/redo through a 200-step zustand history with gesture snapshots and 900 ms merge
+  keys for continuous inspector edits.
+- **Timeline rendering:** per-track headers expose lock/hide/mute; video clips show thumbnails and
+  audio clips show decoded waveforms. `useTimelineMedia` owns thumbnail/audio decoding and renders
+  through a scrollable, zoomable timeline shell.
+- **Inspector:** transform, speed and volume; five motion skills (`punchIn`, `zoom`, `pan`, `shake`,
+  `dutch`); in/out transitions; Ken Burns; graphic props, colours and entrance/exit animations; map
+  projection, theme, camera keys, highlights, pins and routes; and timeline credits. Graphic/B-roll
+  boxes can be dragged and resized directly on the player canvas, with toggleable safe-area guides.
+- **B-roll workflow:** **Replace** opens Stock pre-filled with the beat's queries; **Re-pick with
+  AI** reruns search and vision verification for that one beat and swaps only that clip.
+- **Captions:** inline text editing re-splits word timings proportionally, groups can be merged or
+  split, and a **Customize everything** drawer is reachable from the top bar and Captions tab.
+- **Customize drawer:** CaptionStyle, Look, Pacing, Graphics and Audio sections with a live canvas
+  preview, **Apply**, **Reset to style** and **Save as new style**. Apply updates timeline
+  style/look/audio in one history step and persists policy values in optional
+  `Project.styleOverrides`, including `maps`. Saved styles are local to this browser.
+- **Persistence and safety:** the timeline autosaves to IndexedDB after a 2 s debounce and shows
+  **Saved to device**; keyboard shortcuts ignore text inputs. `applyProject` records add/replace
+  actions in history, while `replaceProject` remains the export-only update path.
+- **File-size discipline:** `PlayerControls.tsx`, `TimelinePlayhead.tsx`, `CustomizeSections.tsx`,
+  `customizeDraft.ts`, `editorStoreTypes.ts` and `editorHistory.ts` were extracted to keep every
+  source file under 300 lines.
 
-- Phase 8 scope has not been assigned in this workspace. Saved exports are recorded and capped but
-  are not yet browsable in the Library; the editor is still intentionally read-only, with trim/
-  split/inspector/undo reserved for Phase 9.
-- Promote the throwaway auth/provider/API/browser/renderer harnesses into committed test scripts
-  (needs a bundled TS test entry; see Known issues).
+#### How to verify Phase 8
+
+1. Open a ready project at `/editor/:id`. Confirm all eight tracks, panel tabs, inspector fields and
+   the player are visible at desktop width, and that the timeline ruler/playhead seek.
+2. Drag a clip across compatible tracks, trim an edge, split, delete, ripple-delete, duplicate,
+   copy/paste and undo/redo. Try the same on a locked track (it must reject the edit).
+3. Toggle snapping with `N` and drag a B-roll clip near a word boundary. Toggle safe guides and
+   drag/resize a graphic or B-roll box on the canvas.
+4. Press **Replace** on a B-roll clip: Stock opens with that beat's queries. **Re-pick with AI**
+   must issue one search + verification pass and swap only that clip.
+5. Edit a caption inline. Split/merge a group. Open **Customize everything**, change a section and
+   watch the preview; **Apply**, then undo must restore the previous timeline in one step.
+6. Wait two seconds and reload: the timeline and customizations persist. Export MP4/WebM and
+   confirm the resulting file matches the customized preview.
+7. `npm run build` and `npm run lint` must pass (lint retains only existing warnings).
+
+### Verification evidence (Phase 8)
+
+- **Editor layout:** verified `/editor/qa-phase8-editor` loaded all panel tabs, eight timeline
+  tracks, inspector content, ruler seeking, Ctrl+wheel zoom, `N` snapping, safe guides and
+  on-canvas move/resize.
+- **Editing:** cross-track Main→B-roll drag, split, delete, ripple-delete, copy/paste, duplicate,
+  undo and redo all passed. Locked B-roll rejected delete/split/drag; unlocking restored edits.
+  Shift-click additive selection and group dragging retained the selected group.
+- **Snapping:** a B-roll drag snapped to the caption word boundary at `3.48–6.88 s`; undo restored
+  `3.20–6.60 s`. The draggable playhead moved to `2.00 s` (`52 px` at 100% zoom).
+- **B-roll replace/re-pick:** Replace opened Stock with fallback prefilled queries. With mocked
+  `/api/footage` and `/api/ai`, Re-pick sent the beat's three queries, received both thumbnails in
+  verification, swapped in the verified candidate and showed the success toast.
+- **Captions and customize:** inline caption edits re-split word timing proportionally; group
+  split/merge worked; the drawer's sections, live preview, Apply, Reset to style, Save as new style
+  and localStorage persistence all passed. Graphics overrides persisted, including
+  `styleOverrides.maps`. Apply recorded a single undo step.
+- **Persistence/export:** autosave wrote caption/timeline edits to IndexedDB after debounce and
+  showed **Saved to device**. A customized 9.6 s timeline exported a 288-frame, 1920×1080, 1.2 MB
+  MP4, persisted in IndexedDB with `Credits.txt` available.
+- **Build/lint/size:** `npm run build` passes, `npm run lint` reports only pre-existing warnings, and
+  every `src`/`api` `.ts`/`.tsx` file is under 300 lines (largest `editorStore.ts` at 295,
+  `ingest.ts` at 294 and `ProviderCard.tsx` at 293).
+
+## Next — Phase 9 Style Studio
+
+- Turn `/styles` into the editable Style Studio, surface eight meaningfully different built-in
+  presets, and add reference-video learning. Saved exports are still not browsable in the Library;
+  promote throwaway harnesses into committed tests when the test runner lands.
 
 ## Known issues / notes
 

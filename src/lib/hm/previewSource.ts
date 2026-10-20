@@ -25,6 +25,7 @@ function collectClips(timeline: Timeline): Clip[] {
   const clips: Clip[] = []
   for (const track of timeline.tracks) {
     if (track.type !== 'main' && track.type !== 'broll') continue
+    if (timeline.trackState?.[track.type]?.hidden) continue
     for (const item of track.items) {
       clips.push({
         assetId: item.assetId,
@@ -50,7 +51,7 @@ export class PreviewSource implements FrameSource {
   private readonly pools = new Map<string, Pool>()
   private readonly kinds = new Map<string, AssetRef['kind']>()
   private readonly urls: Record<string, string>
-  private readonly clips: Clip[]
+  private clips: Clip[]
   private readonly primed = new Set<string>()
   private playing = false
   private rate = 1
@@ -59,6 +60,11 @@ export class PreviewSource implements FrameSource {
     this.urls = urls
     this.clips = collectClips(timeline)
     for (const asset of assets) this.kinds.set(asset.id, asset.kind)
+  }
+
+  /** Keeps pooled media alive while edits update clip timing. */
+  syncTimeline(timeline: Timeline): void {
+    this.clips = collectClips(timeline)
   }
 
   private ensure(assetId: string): Pool | null {

@@ -19,6 +19,9 @@ export type { TabItem, TabsProps } from './tabs'
 export { Modal } from './modal'
 export type { ModalProps } from './modal'
 
+export { Drawer } from './drawer'
+export type { DrawerProps } from './drawer'
+
 export { ConfirmDialog } from './confirm-dialog'
 export type { ConfirmDialogProps } from './confirm-dialog'
 

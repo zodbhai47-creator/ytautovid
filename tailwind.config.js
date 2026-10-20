@@ -33,6 +33,10 @@ export default {
           from: { opacity: '0', transform: 'scale(0.97)' },
           to: { opacity: '1', transform: 'scale(1)' },
         },
+        'slide-in': {
+          from: { opacity: '0', transform: 'translateX(24px)' },
+          to: { opacity: '1', transform: 'translateX(0)' },
+        },
         shimmer: { '100%': { transform: 'translateX(100%)' } },
         'pulse-soft': {
           '0%, 100%': { opacity: '0.5' },
@@ -43,6 +47,7 @@ export default {
         'fade-in': 'fade-in 180ms ease-out both',
         'slide-up': 'slide-up 220ms cubic-bezier(0.22,1,0.36,1) both',
         'scale-in': 'scale-in 160ms cubic-bezier(0.22,1,0.36,1) both',
+        'slide-in': 'slide-in 220ms cubic-bezier(0.22,1,0.36,1) both',
         shimmer: 'shimmer 1.6s infinite',
         'pulse-soft': 'pulse-soft 2.4s ease-in-out infinite',
       },
