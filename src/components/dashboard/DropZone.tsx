@@ -1,46 +1,43 @@
-import { useState, type DragEvent, type RefObject } from 'react'
-import { FileVideo, Mic, ShieldCheck, Sparkles, UploadCloud } from 'lucide-react'
+import { useState, type DragEvent } from 'react'
+import { FileVideo, ShieldCheck, Sparkles, UploadCloud } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
 export interface DropZoneProps {
-  videoInput: RefObject<HTMLInputElement | null>
-  voiceInput: RefObject<HTMLInputElement | null>
-  onFiles: (fileNames: string[]) => void
+  onFiles: (files: File[]) => void
+  onBrowse: () => void
+  disabled?: boolean
 }
 
 const formats = ['MP4', 'MOV', 'WebM']
 
-const modes = [
-  ['talking-head', 'Talking head'],
-  ['voiceover', 'Voiceover + footage'],
-] as const
-
-export function DropZone({ videoInput, voiceInput, onFiles }: DropZoneProps) {
+export function DropZone({ onFiles, onBrowse, disabled = false }: DropZoneProps) {
   const [dragging, setDragging] = useState(false)
-  const [mode, setMode] = useState<'talking-head' | 'voiceover'>('talking-head')
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDragging(false)
+    if (disabled) return
     const files = Array.from(event.dataTransfer.files)
     if (files.length === 0) return
-    onFiles(files.map((file) => file.name))
+    onFiles(files)
   }
 
   return (
     <section
       onDragOver={(event) => {
         event.preventDefault()
-        setDragging(true)
+        if (!disabled) setDragging(true)
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
+      aria-disabled={disabled || undefined}
       className={cn(
         'relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-2xl border border-dashed p-6 transition duration-200 sm:p-8',
         dragging
           ? 'border-accent bg-accent/[0.07] shadow-glow'
           : 'border-line-bright/70 bg-panel/40 hover:border-accent/40',
+        disabled && 'pointer-events-none opacity-60',
       )}
     >
       <div
@@ -67,8 +64,7 @@ export function DropZone({ videoInput, voiceInput, onFiles }: DropZoneProps) {
             {dragging ? 'Drop it — we have it' : 'Drop your footage here'}
           </h2>
           <p className="mt-1.5 max-w-md text-sm leading-relaxed text-content-muted">
-            A raw video is all you need. Add a separate voiceover and AutoEdit switches to documentary
-            mode automatically.
+            A raw video is all you need. Pick a style and mode next, then add an optional voiceover.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -86,43 +82,22 @@ export function DropZone({ videoInput, voiceInput, onFiles }: DropZoneProps) {
       </div>
 
       <div className="relative mt-6 flex flex-wrap items-center gap-2.5">
-        <Button onClick={() => videoInput.current?.click()}>
+        <Button onClick={onBrowse} disabled={disabled}>
           <FileVideo aria-hidden className="h-4 w-4" />
           Browse video
         </Button>
-        <Button variant="secondary" onClick={() => voiceInput.current?.click()}>
-          <Mic aria-hidden className="h-4 w-4" />
-          Add voiceover
-        </Button>
         <span className="ml-1 inline-flex items-center gap-1.5 text-[11px] text-content-faint">
           <Sparkles aria-hidden className="h-3.5 w-3.5 text-accent-soft" />
-          Mode auto-detected
+          Style applied after upload
         </span>
       </div>
 
       <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line/60 pt-4">
-        <div className="flex items-center gap-1.5" role="group" aria-label="Project mode">
-          {modes.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => setMode(value)}
-              className={cn(
-                'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition',
-                mode === value
-                  ? 'border-accent/50 bg-accent/10 text-accent-soft'
-                  : 'border-line bg-transparent text-content-faint hover:text-content',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         <p className="flex items-center gap-1.5 text-[11px] text-content-faint">
           <ShieldCheck aria-hidden className="h-3.5 w-3.5 text-success/70" />
           Files stay in your browser
         </p>
+        <p className="font-mono text-[10px] text-content-faint">Ingest runs locally</p>
       </div>
     </section>
   )

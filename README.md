@@ -5,9 +5,9 @@ pick a style, and AutoEdit transcribes it, plans the edit with an AI director, f
 free/public-domain B-roll, and builds an editable timeline with captions, motion graphics, maps
 and sound. Preview and export both come from the same canvas renderer.
 
-> **Status: Phase 2 of 12.** The app shell, password gate, provider layer and Settings
-> (keys, connection tests, model lists, AI cascade) are in place. Generation, the renderer,
-> the editor and export are built phase by phase (see `docs/PROGRESS.md`).
+> **Status: Phase 3 of 12.** The app shell, password gate, provider layer, Settings (keys,
+> connection tests, model lists, AI cascade) and local project ingest are in place. Generation,
+> the renderer, the editor and export are built phase by phase (see `docs/PROGRESS.md`).
 
 ## Stack
 
@@ -71,6 +71,20 @@ The bypass is compiled out of production builds and never affects the deployed g
 - `GET /api/me` is the session probe. Every future `/api` route calls `requireAuth(req, res)`.
 - `POST /api/logout` clears the cookie.
 
+## Projects and uploads
+
+Projects are local-first. Uploading an MP4/MOV/WebM (up to 4 GB) reads its duration, resolution
+and a thumbnail in the browser, then stores the original file in IndexedDB alongside the project
+JSON. A voiceover can be added at creation or later from the project page. Nothing is uploaded to
+a server until a future generation step needs it.
+
+- Dashboard and Library read the same IndexedDB records; cards, counts and the storage meter are real.
+- Deleting a project or a source file removes its blobs in the same transaction.
+- Browser data is per-profile. Clearing site data or using another browser/profile means the
+  projects are gone; there is no cloud sync.
+- The timeline contract in `src/types/timeline.ts` is already the source of truth for later phases.
+  Ingest only marks the `ingest` pipeline step done and fills `project.pipeline.ingest.data`.
+
 ## Providers and keys
 
 Providers are deliberately swappable. Each one is defined by an env key and a base URL, so
@@ -101,9 +115,10 @@ Connection tests and model lists need the API runtime (`npx vercel dev`), not ju
 
 ```
 api/                     Vercel functions: auth, provider tests/models and adapters
+src/components/project/  Project cards, create dialog, media list, pipeline, header
 src/components/settings/ Provider cards, AI cascade, sources, storage
-src/hooks/               Provider status/model fetching, local preference state
-src/lib/                 Same-origin API client, key overrides, provider types
+src/hooks/               Provider status/model fetching, project list + storage usage
+src/lib/                 API client, key overrides, IndexedDB, ingest, media probes
 src/components/ui/       Design system (Button, Input, Modal, Toast, …)
 src/components/layout/   Sidebar, TopBar, AppShell, auth gate screens
 src/pages/               One file per route

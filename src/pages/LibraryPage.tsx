@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Database, FolderOpen, HardDrive, Plus, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
-import { Button, EmptyState, Input, Select, useToast } from '@/components/ui'
+import type { Project } from '@/types/timeline'
+import { Button, ConfirmDialog, EmptyState, Input, Select, useToast } from '@/components/ui'
+import { ProjectCard } from '@/components/project/ProjectCard'
+import { deleteProject, storageErrorMessage } from '@/lib/db'
+import { useProjects, useStorageEstimate } from '@/hooks/useProjects'
 import { cn, formatBytes } from '@/lib/utils'
 
-const filters = [
+type FilterId = 'all' | 'ready' | 'draft' | 'error'
+
+const filters: { id: FilterId; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'ready', label: 'Ready' },
   { id: 'draft', label: 'Drafts' },
@@ -14,29 +20,68 @@ const filters = [
 export function LibraryPage() {
   const navigate = useNavigate()
   const toast = useToast()
+  const { projects, error, refresh } = useProjects()
+  const storage = useStorageEstimate()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('newest')
-  const [filter, setFilter] = useState('all')
-  const [usage, setUsage] = useState(0)
-  const [quota, setQuota] = useState(0)
+  const [filter, setFilter] = useState<FilterId>('all')
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
-    if (!navigator.storage?.estimate) return
-    navigator.storage
-      .estimate()
-      .then((estimate) => {
-        if (cancelled) return
-        setUsage(estimate.usage ?? 0)
-        setQuota(estimate.quota ?? 0)
+  const percent = storage.quota > 0 ? Math.min(100, (storage.usage / storage.quota) * 100) : 0
+
+  const counts = useMemo(() => {
+    const list = projects ?? []
+    return {
+      all: list.length,
+      ready: list.filter((project) => project.status === 'ready').length,
+      draft: list.filter((project) => project.status === 'draft').length,
+      error: list.filter((project) => project.status === 'error').length,
+    } satisfies Record<FilterId, number>
+  }, [projects])
+
+  const visible = useMemo(() => {
+    const list = projects ?? []
+    const needle = query.trim().toLowerCase()
+    const matches = list.filter(
+      (project) =>
+        (filter === 'all' || project.status === filter) &&
+        (!needle || project.name.toLowerCase().includes(needle)),
+    )
+    if (sort === 'oldest') return [...matches].sort((left, right) => left.updatedAt - right.updatedAt)
+    if (sort === 'name') return [...matches].sort((left, right) => left.name.localeCompare(right.name))
+    return [...matches].sort((left, right) => right.updatedAt - left.updatedAt)
+  }, [projects, query, filter, sort])
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    const name = deleteTarget.name
+    setDeleting(true)
+    try {
+      await deleteProject(deleteTarget.id)
+      setDeleteTarget(null)
+      refresh()
+      storage.refresh()
+      toast({
+        title: 'Project deleted',
+        description: `${name} was removed from this browser.`,
+        variant: 'success',
       })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
+    } catch (cause) {
+      toast({
+        title: 'Could not delete project',
+        description: storageErrorMessage(cause),
+        variant: 'error',
+      })
+    } finally {
+      setDeleting(false)
     }
-  }, [])
+  }
 
-  const percent = quota > 0 ? Math.min(100, (usage / quota) * 100) : 0
+  const resetFilters = () => {
+    setQuery('')
+    setFilter('all')
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-5 py-8 sm:px-8 lg:py-10">
@@ -96,43 +141,75 @@ export function LibraryPage() {
                 )}
               >
                 {item.label}
-                <span className="ml-1.5 font-mono text-[10px] text-content-faint">0</span>
+                <span className="ml-1.5 font-mono text-[10px] text-content-faint">{counts[item.id]}</span>
               </button>
             ))}
           </div>
 
-          <div className="mt-5">
-            <EmptyState
-              icon={FolderOpen}
-              title={query ? 'No projects match that search' : 'Your library is empty'}
-              description={
-                query
-                  ? 'Try a different name, or clear the search field.'
-                  : 'Projects appear here as soon as you upload footage. Exports land in the same card.'
-              }
-              action={
-                query ? (
-                  <Button size="sm" variant="secondary" onClick={() => setQuery('')}>
-                    Clear search
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => navigate('/')}>
-                    <Plus aria-hidden className="h-3.5 w-3.5" />
-                    Create a project
-                  </Button>
-                )
-              }
-            />
-          </div>
+          {error ? (
+            <div
+              role="alert"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-xs text-danger"
+            >
+              <span>{error}</span>
+              <Button variant="ghost" size="sm" onClick={refresh}>
+                Retry
+              </Button>
+            </div>
+          ) : null}
 
-          <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-line/60 bg-panel/30 px-3.5 py-2.5">
-            <p className="text-[11px] text-content-faint">
-              Select multiple cards to delete in bulk — available once you have projects.
-            </p>
-            <Button size="sm" variant="ghost" disabled>
-              <Trash2 aria-hidden className="h-3.5 w-3.5" />
-              Delete selected
-            </Button>
+          <div className="mt-5">
+            {projects === null ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {[0, 1, 2, 3].map((index) => (
+                  <div
+                    key={index}
+                    className="h-56 animate-pulse rounded-xl border border-line/60 bg-panel/40"
+                  />
+                ))}
+              </div>
+            ) : visible.length > 0 ? (
+              <>
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-content-faint">
+                    {visible.length} project{visible.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {visible.map((project) => (
+                    <ProjectCard key={project.id} project={project} onDelete={setDeleteTarget} />
+                  ))}
+                </div>
+              </>
+            ) : (
+              <EmptyState
+                icon={FolderOpen}
+                title={
+                  counts.all === 0
+                    ? 'Your library is empty'
+                    : query
+                      ? 'No projects match that search'
+                      : 'Nothing in this filter'
+                }
+                description={
+                  counts.all === 0
+                    ? 'Projects appear here as soon as you upload footage. Exports land in the same card.'
+                    : 'Try a different name, or clear the filters.'
+                }
+                action={
+                  counts.all === 0 ? (
+                    <Button size="sm" onClick={() => navigate('/')}>
+                      <Plus aria-hidden className="h-3.5 w-3.5" />
+                      Create a project
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" onClick={resetFilters}>
+                      Clear filters
+                    </Button>
+                  )
+                }
+              />
+            )}
           </div>
         </section>
 
@@ -154,8 +231,8 @@ export function LibraryPage() {
             </div>
 
             <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-content-faint">
-              <span>{formatBytes(usage)} used</span>
-              <span>{quota > 0 ? `${formatBytes(quota)} quota` : 'quota unavailable'}</span>
+              <span>{formatBytes(storage.usage)} used</span>
+              <span>{storage.quota > 0 ? `${formatBytes(storage.quota)} quota` : 'quota unavailable'}</span>
             </div>
 
             <p className="mt-4 text-[11px] leading-relaxed text-content-faint">
@@ -193,6 +270,20 @@ export function LibraryPage() {
           </div>
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete this project?"
+        description={
+          deleteTarget
+            ? `"${deleteTarget.name}" and its uploaded files will be removed from this browser.`
+            : ''
+        }
+        confirmLabel="Delete project"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   )
 }

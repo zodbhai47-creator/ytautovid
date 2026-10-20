@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 2 complete — October 2026_
+_Last updated: Phase 3 complete — October 2026_
 
 ## Done
 
@@ -75,6 +75,29 @@ _Last updated: Phase 2 complete — October 2026_
   `https://api.anthropic.com` instead of the temporary proxy) and can also be re-pointed from
   Settings without a redeploy.
 
+### Phase 3 — Projects + upload ingest
+- **Local database:** `src/lib/db.ts` — IndexedDB v1 with `projects`, `assets` and `blobs`
+  stores. Projects keep asset refs; raw files live under their asset id. Deleting a project or
+  file removes both rows and blobs in one transaction. `navigator.storage.persist()` is requested
+  on the first upload, and quota/private-mode failures return actionable messages.
+- **Ingest:** `src/lib/mediaProbe.ts` + `src/lib/ingest.ts` — validates MP4/MOV/WebM (and audio
+  for voiceovers, 4 GB cap), reads duration/resolution through a hidden `<video>`/`<audio>`,
+  seeks ~10% in (max 0.5 s) for a 480 px JPEG thumbnail, then stores the original blob and
+  metadata. A mid-ingest failure rolls the whole project back, including blobs.
+- **Project model:** the brief's `Project`/`AssetRef` contracts are unchanged. The ingest
+  summary (file count, footage duration, resolution, thumbnail) lives in
+  `project.pipeline.ingest.data`; voiceover audio is a separate asset and never inflates the
+  footage duration. The nine pipeline steps start as `todo`, with `ingest` set to `done`.
+- **Dashboard:** real project cards + stats (projects, exports, `navigator.storage` usage,
+  built-in styles), recent projects, cascade delete and a create dialog with name, mode, style,
+  optional voiceover, removable file rows and inline ingest progress/errors.
+- **Library:** search, sort, status filters with live counts, per-card delete and the real
+  storage meter. Cards stay readable at 390 px and expose delete on touch.
+- **Project page:** cover frame + source list, local playback modal, add footage/audio, remove
+  file, inline rename, delete project, and pipeline progress driven by stored status.
+- **Styles:** `src/lib/stylePresets.ts` holds the eight stable ids/aspects used when creating a
+  project; Style Studio itself stays presentational until Phase 10.
+
 ## Deviations from the brief (intentional)
 
 | Item | Brief | Actual | Why |
@@ -87,6 +110,8 @@ _Last updated: Phase 2 complete — October 2026_
 | Provider cards | keyed services from the guide | 8 cards, including NASA | NASA appeared in the source list but had no key field; the adapter falls back to `DEMO_KEY`. |
 | Base URL control | environment only | environment + optional per-browser override | Providers are expected to change when a plan ends; re-pointing should not require a redeploy. Overrides are allowlisted, HTTPS-only and validated server-side. |
 | Function limits | 300 s for AI | 30 s for `api/test.ts` and `api/models.ts` | Both are bounded by a 12 s upstream timeout; default duration is plenty. |
+| Project state | zustand | repository modules + React hooks | No cross-page timeline state exists yet; zustand is introduced with editor undo/redo in the editor phase. |
+| Upload cap | (guide copy says 4 GB) | 4 GB enforced before ingest | Fails fast with a readable message instead of half-writing a blob. |
 
 ## How to verify Phase 1
 
@@ -158,23 +183,58 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
   `src/components/settings/CascadePanel.tsx` at 281, after the vision picker moved into
   `VisionPanel.tsx`.
 
-## Next — Phase 3
+## How to verify Phase 3
 
-- Awaiting sign-off. Then continue with the project/upload pipeline from the build guide
-  (project store, local IndexedDB persistence, real provider-backed generation wiring in the
-  phase where it belongs).
-- Add `maxDuration: 300` for `api/ai.ts` when that function lands in Phase 4.
-- Promote the throwaway auth/provider harnesses into a committed `npm run test:api` script
+1. `npm run dev` (with `VITE_DEV_BYPASS_AUTH=true`) or `npx vercel dev` → `/`.
+2. Drop or browse an MP4/MOV/WebM. Choose a name, mode and style, add an optional voiceover,
+   then **Create project**. Thumbnail, duration and resolution appear immediately.
+3. Open the project: the cover is playable, the pipeline shows `Ingest` done (`1 / 9`), and the
+   source list shows type, size, duration and resolution.
+4. Add footage/audio, remove a file, rename the project, then reload — everything persists.
+5. `/` and `/library` show the real card; filters and storage usage reflect it. Delete the
+   project → confirm → the card disappears and storage drops (blobs are removed too).
+6. Try a corrupt `.mp4` → the dialog explains that Chrome could not read it, and no project or
+   blob is left behind.
+7. `npm run build` must finish with zero type errors.
+
+### Verification evidence (Phase 3)
+
+- **Browser flow (CDP, fresh profile):** 26/26 checks passed against `npm run dev` with a real
+  ffmpeg fixture (3 s 640×360 H.264 MP4 + 2 s WAV), uploaded through the hidden file inputs:
+  - create dialog → project route; IndexedDB held 1 project / 1 asset / 1 blob; ingest `done`
+    with a `data:image/jpeg` thumbnail, 640×360 and a 3 s duration;
+  - voiceover added → 2 assets / 2 blobs, still 3 s footage duration;
+  - inline rename persisted; dashboard card, stats and library filters updated; reload kept the
+    project; 390 px emulation had no horizontal overflow;
+  - delete removed the project, both assets and both blobs; a corrupt MP4 produced
+    `Chrome could not read "bad.mp4"` and left zero rows;
+  - no uncaught runtime errors or console errors.
+- **Visual QA:** 1600×1100 captures of the create dialog, project page, dashboard and library;
+  390×900 device-emulated dashboard and library. Project covers, status pills, source rows and
+  touch-visible delete buttons render correctly.
+- **Build/lint:** `npm run build` passes (`tsc -b && vite build`); oxlint reports no new
+  correctness issues (only the pre-existing effect/export warnings).
+- **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines (largest:
+  `src/pages/ProjectPage.tsx` at 293, after the header and probe logic were split out).
+
+## Next — Phase 4
+
+- Awaiting sign-off, then continue with transcription and the cut list from the build guide
+  (audio extraction, Deepgram word timestamps, silence/filler removal).
+- Add `maxDuration: 300` for `api/ai.ts` when that function lands.
+- Promote the throwaway auth/provider/browser harnesses into a committed `npm run test:api`
   (needs a bundled TS test entry; see Known issues).
 
 ## Known issues / notes
 
-- Uploads, storage, generation and export are intentionally non-functional placeholders
-  until Phases 3–11. Buttons that belong to later phases show a clear toast.
+- Uploads and project persistence are real; transcription, generation, the editor timeline and
+  export are still placeholders and show a clear toast.
+- Uploaded files live only in the current browser profile (IndexedDB). Clearing site data
+  deletes them; there is no cloud sync. The 4 GB per-file cap and browser quota are enforced.
 - `api/_auth.ts` starts with `_`; it is a helper module, not a public endpoint.
-- No committed test runner yet. Phase 1 auth (17 checks) and Phase 2 provider checks (47)
-  ran from throwaway esbuild harnesses in the OS temp folder. Promoting them needs a bundled
-  TS test entry so Node can resolve the extensionless API imports — planned alongside Phase 3.
+- No committed test runner yet. Phase 1 auth (17 checks), Phase 2 providers (47) and Phase 3
+  ingest (26) ran from throwaway scripts in the OS temp folder. Promoting them needs a bundled
+  TS test entry so Node can resolve the extensionless API imports.
 - A provider may be unreachable from the deployment region (for example a proxy that only
   allows certain IPs). The Test button reports the transport failure rather than guessing.
 - `npm install` reports dev-tooling audit warnings and npm 11 blocked esbuild's postinstall;
