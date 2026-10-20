@@ -42,7 +42,7 @@ export function Tabs({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        'flex items-center gap-1',
+        'flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         variant === 'underline' ? 'border-b border-line/80' : 'rounded-lg border border-line/70 bg-panel/60 p-1',
         className,
       )}
@@ -81,7 +81,7 @@ export function Tabs({
               }
             }}
             className={cn(
-              'relative inline-flex items-center gap-2 text-sm font-semibold transition-colors duration-150',
+              'relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold transition-colors duration-150',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
               variant === 'underline'
                 ? cn(

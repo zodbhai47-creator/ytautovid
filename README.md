@@ -5,8 +5,9 @@ pick a style, and AutoEdit transcribes it, plans the edit with an AI director, f
 free/public-domain B-roll, and builds an editable timeline with captions, motion graphics, maps
 and sound. Preview and export both come from the same canvas renderer.
 
-> **Status: Phase 1 of 12.** The app shell, design system, routing and password gate are in place.
-> Generation, the renderer, the editor and export are built phase by phase (see `docs/PROGRESS.md`).
+> **Status: Phase 2 of 12.** The app shell, password gate, provider layer and Settings
+> (keys, connection tests, model lists, AI cascade) are in place. Generation, the renderer,
+> the editor and export are built phase by phase (see `docs/PROGRESS.md`).
 
 ## Stack
 
@@ -70,10 +71,39 @@ The bypass is compiled out of production builds and never affects the deployed g
 - `GET /api/me` is the session probe. Every future `/api` route calls `requireAuth(req, res)`.
 - `POST /api/logout` clears the cookie.
 
+## Providers and keys
+
+Providers are deliberately swappable. Each one is defined by an env key and a base URL, so
+moving to a different vendor (or a proxy that fronts one) is a configuration change, not a code
+change:
+
+| Provider | Key | Base URL override |
+| --- | --- | --- |
+| Anthropic-compatible | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` |
+| OpenAI-compatible | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
+| Google Gemini | `GEMINI_API_KEY` | `GEMINI_BASE_URL` |
+| Deepgram | `DEEPGRAM_API_KEY` | `DEEPGRAM_BASE_URL` |
+| Pexels / Pixabay / Flickr | `*_API_KEY` | `*_BASE_URL` |
+| NASA | `NASA_API_KEY` (optional) | `NASA_BASE_URL` |
+
+- `GET /api/providers` reports what is configured and which base URL is in effect — never a key.
+- `POST /api/test` makes the cheapest authenticated request and returns latency or a readable
+  failure (rejected key, missing scope, quota, timeout).
+- `POST /api/models` normalizes each provider's model list (cached for five minutes).
+- Settings can also save per-browser overrides: they live in `localStorage` and travel in the
+  JSON `x-ae-keys` header (registered env names only). Server env values stay the fallback, and
+  Storage → *Clear all overrides* removes them. Base URL overrides must be HTTPS unless
+  `AE_ALLOW_HTTP_BASE_URLS=1` is set for a local model server.
+
+Connection tests and model lists need the API runtime (`npx vercel dev`), not just `npm run dev`.
+
 ## Layout
 
 ```
-api/                     Vercel functions (auth today; AI, stock, media later)
+api/                     Vercel functions: auth, provider tests/models and adapters
+src/components/settings/ Provider cards, AI cascade, sources, storage
+src/hooks/               Provider status/model fetching, local preference state
+src/lib/                 Same-origin API client, key overrides, provider types
 src/components/ui/       Design system (Button, Input, Modal, Toast, …)
 src/components/layout/   Sidebar, TopBar, AppShell, auth gate screens
 src/pages/               One file per route

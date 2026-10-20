@@ -1,3 +1,5 @@
+import { overrideHeader } from './keys'
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -28,6 +30,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   headers.set('Accept', 'application/json')
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
+  }
+  // Key overrides ride along on every same-origin call; the deployed app is HTTPS-only.
+  for (const [name, value] of Object.entries(overrideHeader())) {
+    if (!headers.has(name)) headers.set(name, value)
   }
 
   const response = await fetch(path, {

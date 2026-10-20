@@ -9,6 +9,7 @@ export default {
         line: { DEFAULT: '#2a2a3a', bright: '#3b3b52' },
         accent: { DEFAULT: '#A855F7', soft: '#C084FC', dim: 'rgba(168,85,247,0.12)' },
         success: '#84CC16',
+        warning: '#F5A524',
         danger: '#F43F5E',
         content: { DEFAULT: '#ECECF4', muted: '#9A9AAF', faint: '#808096' },
       },
