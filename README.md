@@ -5,16 +5,16 @@ pick a style, and AutoEdit transcribes it, plans the edit with an AI director, f
 free/public-domain B-roll, and builds an editable timeline with captions, motion graphics, maps
 and sound. Preview and export both come from the same canvas renderer.
 
-> **Status: Phase 4 of 12.** The app shell, password gate, provider layer, Settings, local
+> **Status: Phase 5 of 12.** The app shell, password gate, provider layer, Settings, local
 > project ingest, transcription/cut list, AI director, footage search + vision verification,
-> timeline assembly and a playable draft preview are in place. The renderer, manual editor and
-> export are built phase by phase (see `docs/PROGRESS.md`).
+> timeline assembly and the shared HyperMotion canvas player are in place. Manual editing and
+> MediaBunny export are built phase by phase (see `docs/PROGRESS.md`).
 
 ## Stack
 
 - Vite + React + TypeScript (strict) + Tailwind CSS + React Router
 - zustand, zod, idb, nanoid (added as the phases need them)
-- mediabunny for decode / WebCodecs export — Phase 6+
+- mediabunny for decode / WebCodecs export — Phase 6 (after Phase 5 sign-off)
 - Vercel serverless functions in `/api` hold every secret
 
 ## Local development
@@ -113,14 +113,34 @@ without duplicating source files.
    inside 60 seconds, the best shot in the opening three seconds, captions and the chosen look.
    The saved `project.timeline` remains the only source of truth.
 8. **Validate + preview** — checks track bounds, asset references, caption ranges and duration,
-   then plays the draft with the cut voice track, muted video layers, Ken Burns motion, grade,
-   vignette and word-highlighted captions. Play, seek, mute and fullscreen work; editing stays
-   read-only until the editor phase.
+   then paints the draft through the shared canvas renderer with the cut voice track, muted video
+   layers, motion, transitions, grade, vignette, grain, letterbox and word-highlighted captions.
+   Play, seek, mute, fullscreen, J/K/L shuttle and Space work; editing stays read-only until the
+   editor phase.
 
 `/api/ai` and `/api/footage` return HTTP 200 with `{ ok: false, error }` for upstream failures so
 the pipeline can show which provider failed instead of losing the message behind a generic 500.
 Vision thumbnails are fetched and inlined server-side; `.env.example` documents the test-only
 `AE_ALLOW_PRIVATE_IMAGES=1` escape hatch. Never enable it in production.
+
+## Shared renderer (Phase 5)
+
+`src/lib/hm/renderFrame.ts` is the only frame renderer. It takes
+`(ctx, timeline, time, frameSources)` and draws in a fixed order: main track → B-roll → look
+(grade, tint, vignette, grain, letterbox) → captions. It is a pure function of timeline time, so
+the same frame can be reproduced during export.
+
+- `FrameSource` abstracts decoding. `PreviewSource` pools one video/image per asset, keeps active
+  clips in sync, preloads the next two clips and pauses the rest. Phase 6 adds a MediaBunny
+  `ExportSource` behind the same interface.
+- Camera moves are deterministic: punch-in, zoom, pan, shake, Dutch angle and image Ken Burns.
+  Transitions include cut, fade, dip-black, dip-white, slide-left, slide-up, whip, zoom-through,
+  wipe and blur.
+- `src/components/Player.tsx` is the canvas player used by the project and editor pages. It has
+  play/pause, scrub, timecode, mute, fullscreen and J/K/L + Space keyboard control; the cut voice
+  track is the audio master and video layers stay muted.
+- `/dev/render` (after unlock) plays a synthetic 22-second timeline demonstrating every motion
+  and transition. It needs no uploads and is useful for checking the renderer after changes.
 
 ## Providers and keys
 
@@ -154,9 +174,11 @@ Connection tests and model lists need the API runtime (`npx vercel dev`), not ju
 ```
 api/                     Vercel functions: auth, providers, AI cascade, footage, Deepgram token
 src/components/project/  Project cards, create dialog, media list, pipeline, header, preview
-src/components/preview/  Timeline player, media layers, captions, grade overlays
+src/components/Player.tsx Shared canvas player + J/K/L controls
+src/components/preview/  TimelinePreview → shared player adapter
 src/components/settings/ Provider cards, AI cascade, sources, storage
 src/hooks/               Provider data, project generation, asset URLs, storage usage
+src/lib/hm/              renderFrame, motion, transitions, look, captions, preview source, render lab
 src/lib/pipeline/        Audio, Deepgram, cuts, director, search, vision verify, assemble, validate
 src/lib/                 API client, key overrides, IndexedDB, ingest, media probes, WAV tools
 src/components/ui/       Design system (Button, Input, Modal, Toast, …)

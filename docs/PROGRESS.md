@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 4 complete — October 2026_
+_Last updated: Phase 5 complete — October 2026_
 
 ## Done
 
@@ -127,10 +127,10 @@ _Last updated: Phase 4 complete — October 2026_
     60 s. Captions, grade, vignette, Ken Burns and the chosen look come from the style config.
     The saved `project.timeline` remains the source of truth; completed steps survive a reload
     and can be resumed or regenerated.
-- **Draft preview:** `TimelinePreview` / `PreviewStage` / `CaptionOverlay` play the cut WAV as the
-  audio master, mute video layers, sync B-roll source time, render grade/vignette layers and
-  word-highlighted captions, and expose play/pause, seek, mute and fullscreen. Manual editing is
-  still read-only by design.
+- **Draft preview (superseded in Phase 5):** the first player used the cut WAV as the audio master,
+  muted video layers, synced B-roll source time, drew grade/vignette layers and word-highlighted
+  captions, and exposed play/pause, seek, mute and fullscreen. Its DOM preview stage was replaced
+  by the shared `renderFrame` canvas in Phase 5; manual editing is still read-only by design.
 - **Project UI:** Generate/Regenerate, per-step status/detail, inline failures, derived-audio
   assets in the source list, and a Draft preview card on the project page. The editor route shows
   the generated timeline and the same preview.
@@ -338,25 +338,76 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
   **Keyless · Auto-active** rows with zero inputs.
 - **Build/lint:** `npm run build` passes; oxlint reports only the pre-existing warnings.
 
-## Next — Phase 5
+### Phase 5 — Shared HyperMotion renderer
+- **One renderer:** `src/lib/hm/renderFrame.ts` exposes
+  `renderFrame(ctx, timeline, t, sources)`. It is a pure function of timeline time: main track,
+  B-roll, look, then captions. Map and graphic renderers plug into the same ordered loop in
+  Phases 7–8. The canvas clears to a dark cinematic backdrop when no video covers the frame.
+- **Frame sources:** `FrameSource` is the decode boundary (`getFrame(assetId, srcTime)` plus
+  optional `prepare`/`destroy`). `PreviewSource` pools one video/image per asset, plays active
+  clips in real time, seeks while paused, preloads the next two upcoming clips and pauses unused
+  videos. `ExportSource` is intentionally deferred to Phase 6, where MediaBunny supplies decoded
+  samples through the same interface.
+- **Motion:** `ease.ts` provides linear, cubic and exponential easing with an 8–14 frame default
+  (`0.37 s`). `motion.ts` implements punch-in, zoom, pan, deterministic sine/cosine shake, Dutch
+  angle and image Ken Burns. Every value is derived from `t`, so preview and export cannot drift.
+- **Transitions:** `transitions.ts` implements cut, fade, dip-to-black, dip-to-white, slide-left,
+  slide-up, whip, zoom-through, wipe and blur, with independent in/out handles and full-frame
+  colour overlays for dips.
+- **Look:** `look.ts` applies grade filters at video draw time, a soft-light tint gradient,
+  vignette, a cached deterministic grain tile and 7% letterbox bars. Captions render after all of
+  it.
+- **Captions:** `captions.ts` draws the active group with the timeline `CaptionStyle`, hard cuts,
+  max-word/max-character wrapping, line backgrounds, optional stroke/shadow, automatic font
+  shrink and active-word colour. `Player` waits for the Montserrat face through
+  `document.fonts.load()` before repainting.
+- **Player:** `src/components/Player.tsx` replaces the DOM preview with a `<canvas>` scaled to fit,
+  a canvas-resolution redraw loop, play/pause, scrub, timecode, mute, fullscreen, J/K/L shuttle
+  and Space. The cut voice track is the audio master; drift is corrected while playing and video
+  layers stay muted. A first frame is painted even when the tab is backgrounded.
+- **Render lab:** `/dev/render` (auth-protected) plays a 22 s synthetic 1280×720 timeline with ten
+  clips covering every transition plus punch-in, zoom, pan, shake, Dutch angle and Ken Burns. It
+  exercises grade/tint, grain, vignette, letterbox, caption wrapping and word highlighting without
+  any uploads.
 
-- Manual editing and export remain ahead; the shared canvas renderer is the next build-guide
-  phase.
+### Verification evidence (Phase 5)
+
+- **Render lab (CDP, headless Chrome):** 11/11 checks passed — 1280×720 canvas with an opaque
+  first frame, all ten clips listed, no overflow at 1440 px or 390 px, play advances the clock,
+  K pauses, J reverses at −2×, L resumes, scrubbing lands inside clip 4, and zero uncaught
+  exceptions.
+- **Generated project (CDP, production build):** 6/6 checks passed against the Phase 4 fixture:
+  the preview is a real 1920×1080 canvas, all three sampled pixels were painted, playback advanced
+  to 1.2 s, the timeline/read-only notice stayed intact, no desktop overflow and no uncaught
+  exceptions. The canvas capture showed grade, active-word caption and controls over the source
+  video.
+- **Build/lint:** `npm run build` passes (`tsc -b && vite build`); oxlint reports only the
+  pre-existing effect/export warnings (no new Phase 5 warnings).
+- **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines; the largest files
+  are `src/lib/ingest.ts` at 294 and `src/components/Player.tsx` at 290.
+
+## Next — Phase 6 (awaiting sign-off)
+
+- MediaBunny decode/export behind `ExportSource`, using the exact `renderFrame` output, audio
+  mixing and the `renderFrame` transition/look/caption pipeline. Manual timeline editing stays
+  Phase 9.
 - Promote the throwaway auth/provider/API/browser harnesses into a committed `npm run test:api`
   plus a browser smoke test (needs a bundled TS test entry; see Known issues).
 
 ## Known issues / notes
 
-- The draft preview is a DOM/video approximation, not yet the shared canvas renderer used by
-  export. B-roll layers, captions, grade and vignette are real; transitions, graphics, maps,
-  music and SFX arrive in later phases. Manual timeline editing and export remain placeholders.
+- Preview and future export now share `renderFrame`. Maps, graphic overlays, music and SFX are
+  still unrendered/placeholder tracks; maps and graphics arrive in Phases 7–8, audio mixing with
+  export in Phase 6. Manual timeline editing remains Phase 9.
+- `ExportSource` (MediaBunny) is not implemented yet. Phase 6 adds it without changing
+  `FrameSource` or the renderer; until then the preview is the only `FrameSource` consumer.
 - Uploaded files live only in the current browser profile (IndexedDB). Clearing site data
   deletes them; there is no cloud sync. The 4 GB per-file cap and browser quota are enforced.
 - `api/_auth.ts` starts with `_`; it is a helper module, not a public endpoint.
 - No committed test runner yet. Phase 1 auth (17 checks), Phase 2 providers (47), Phase 3 ingest
-  (26), Phase 4 API (8) and Phase 4 browser flow (43) ran from throwaway scripts in the OS temp
-  folder. Promoting them needs a bundled TS test entry so Node can resolve the extensionless API
-  imports.
+  (26), Phase 4 API (8), Phase 4 browser flow (43), Phase 5 render lab (11) and Phase 5 project
+  preview (6) ran from throwaway scripts in the OS temp folder. Promoting them needs a bundled TS
+  test entry so Node can resolve the extensionless API imports.
 - A provider may be unreachable from the deployment region (for example a proxy that only
   allows certain IPs). The Test button reports the transport failure rather than guessing.
 - `npm install` reports dev-tooling audit warnings and npm 11 blocked esbuild's postinstall;
