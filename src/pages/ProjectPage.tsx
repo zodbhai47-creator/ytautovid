@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, FolderX } from 'lucide-react'
 import type { Project } from '@/types/timeline'
-import { Button, ConfirmDialog, EmptyState, Modal, useToast } from '@/components/ui'
+import { Button, ConfirmDialog, EmptyState, useToast } from '@/components/ui'
+import { MediaPreviewModal } from '@/components/project/MediaPreviewModal'
 import { ProjectDetails } from '@/components/project/ProjectDetails'
 import { ProjectHeader } from '@/components/project/ProjectHeader'
 import { ProjectMedia } from '@/components/project/ProjectMedia'
 import { ProjectPipeline } from '@/components/project/ProjectPipeline'
+import { ProjectPreview } from '@/components/project/ProjectPreview'
 import {
   deleteProject,
-  getBlob,
   getProject,
   listAssets,
   saveProject,
@@ -17,6 +18,8 @@ import {
   type StoredAsset,
 } from '@/lib/db'
 import { addFiles, removeAsset } from '@/lib/ingest'
+import { resetGeneration } from '@/lib/pipeline/run'
+import { useProjectGeneration } from '@/hooks/useProjectGeneration'
 
 export function ProjectPage() {
   const { id = '' } = useParams()
@@ -32,9 +35,9 @@ export function ProjectPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [preview, setPreview] = useState<StoredAsset | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const videoInput = useRef<HTMLInputElement>(null)
   const audioInput = useRef<HTMLInputElement>(null)
+  const { generating, progress, generate } = useProjectGeneration(project, assets, setProject, setAssets)
 
   useEffect(() => {
     let alive = true
@@ -57,23 +60,16 @@ export function ProjectPage() {
     }
   }, [id])
 
-  useEffect(() => {
-    setPreviewUrl(null)
-    if (!preview?.blobKey) return
-    let alive = true
-    let url: string | null = null
-    getBlob(preview.blobKey)
-      .then((blob) => {
-        if (!alive || !blob) return
-        url = URL.createObjectURL(blob)
-        setPreviewUrl(url)
-      })
-      .catch(() => undefined)
-    return () => {
-      alive = false
-      if (url) URL.revokeObjectURL(url)
+  const applyMediaChange = async (nextProject: Project, nextAssets: StoredAsset[]) => {
+    if (nextProject.timeline || nextProject.status === 'ready') {
+      const reset = await resetGeneration(nextProject)
+      setProject(reset)
+      setAssets(await listAssets(reset.id))
+      return
     }
-  }, [preview])
+    setProject(nextProject)
+    setAssets(nextAssets)
+  }
 
   const handleAdd = async (files: FileList | null) => {
     if (!files || !project) return
@@ -82,8 +78,7 @@ export function ProjectPage() {
     setBusyLabel('Preparing…')
     try {
       const result = await addFiles(project, list, setBusyLabel)
-      setProject(result.project)
-      setAssets(result.assets)
+      await applyMediaChange(result.project, result.assets)
       toast({
         title: 'Media added',
         description: `${list.length} file${list.length === 1 ? '' : 's'} added to this project.`,
@@ -123,8 +118,7 @@ export function ProjectPage() {
     setRemoveBusy(true)
     try {
       const result = await removeAsset(project, removeTarget.id)
-      setProject(result.project)
-      setAssets(result.assets)
+      await applyMediaChange(result.project, result.assets)
       setRemoveTarget(null)
       if (preview?.id === removeTarget.id) setPreview(null)
       toast({ title: 'File removed', description: 'It was deleted from this browser.', variant: 'success' })
@@ -146,14 +140,6 @@ export function ProjectPage() {
       toast({ title: 'Could not delete project', description: storageErrorMessage(cause), variant: 'error' })
       setDeleteBusy(false)
     }
-  }
-
-  const generate = () => {
-    toast({
-      title: 'Generation is not wired yet',
-      description: 'Transcription, direction and rendering arrive in the next phases.',
-      variant: 'info',
-    })
   }
 
   if (loading) {
@@ -194,23 +180,30 @@ export function ProjectPage() {
     <div className="mx-auto w-full max-w-[1200px] px-5 py-8 sm:px-8 lg:py-10">
       <ProjectHeader
         project={project}
-        assetCount={assets.length}
+        assetCount={assets.filter((asset) => !asset.derived).length}
+        generating={generating}
         onRename={handleRename}
-        onGenerate={generate}
+        onGenerate={() => void generate()}
         onDelete={() => setDeleteOpen(true)}
       />
 
       <div className="mt-7 grid items-start gap-5 xl:grid-cols-[1.6fr_1fr]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <ProjectMedia
-            assets={assets}
+            assets={assets.filter((asset) => !asset.derived)}
             busyLabel={busyLabel}
             onAddVideo={() => videoInput.current?.click()}
             onAddAudio={() => audioInput.current?.click()}
             onPreview={setPreview}
             onRemove={setRemoveTarget}
           />
-          <ProjectPipeline project={project} />
+          <ProjectPreview project={project} />
+          <ProjectPipeline
+            project={project}
+            generating={generating}
+            progress={progress}
+            onRetry={() => void generate()}
+          />
         </div>
 
         <ProjectDetails project={project} assets={assets} />
@@ -241,33 +234,7 @@ export function ProjectPage() {
         }}
       />
 
-      <Modal
-        open={Boolean(preview)}
-        onClose={() => setPreview(null)}
-        title={preview?.name ?? 'Preview'}
-        description="Playback is local — no upload."
-        size="lg"
-      >
-        {preview && previewUrl ? (
-          preview.kind === 'audio' ? (
-            <audio controls autoPlay src={previewUrl} className="w-full" />
-          ) : preview.kind === 'image' ? (
-            <img src={previewUrl} alt={preview.name} className="max-h-[65vh] w-full rounded-lg object-contain" />
-          ) : (
-            <video
-              controls
-              autoPlay
-              playsInline
-              src={previewUrl}
-              className="max-h-[65vh] w-full rounded-lg bg-black"
-            />
-          )
-        ) : (
-          <div className="flex h-40 items-center justify-center rounded-lg border border-line/60 bg-void text-xs text-content-faint">
-            Loading preview…
-          </div>
-        )}
-      </Modal>
+      <MediaPreviewModal key={preview?.id ?? 'none'} preview={preview} onClose={() => setPreview(null)} />
 
       <ConfirmDialog
         open={Boolean(removeTarget)}

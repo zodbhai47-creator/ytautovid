@@ -1,4 +1,5 @@
 import type { ProviderId } from '@/lib/providers'
+import { FALLBACK_CASCADE, FALLBACK_VISION } from '@/lib/cascade'
 
 export interface ProviderMeta {
   id: ProviderId
@@ -144,24 +145,18 @@ export interface CascadeEntry {
   enabled: boolean
 }
 
-export const DEFAULT_CASCADE: CascadeEntry[] = [
-  { id: 'c1', providerId: 'anthropic', model: 'claude-opus-4-6', enabled: true },
-  { id: 'c2', providerId: 'anthropic', model: 'claude-sonnet-4-6', enabled: true },
-  { id: 'c3', providerId: 'anthropic', model: 'claude-haiku-4-5', enabled: true },
-  { id: 'c4', providerId: 'gemini', model: 'gemini-2.5-pro', enabled: true },
-  { id: 'c5', providerId: 'gemini', model: 'gemini-2.5-flash', enabled: true },
-  { id: 'c6', providerId: 'openai', model: '', enabled: true },
-]
+export const DEFAULT_CASCADE: CascadeEntry[] = FALLBACK_CASCADE.map((entry, index) => ({
+  id: `c${index + 1}`,
+  ...entry,
+  enabled: true,
+}))
 
 export interface VisionChoice {
   providerId: ProviderId
   model: string
 }
 
-export const DEFAULT_VISION: VisionChoice = {
-  providerId: 'gemini',
-  model: 'gemini-2.5-flash',
-}
+export const DEFAULT_VISION: VisionChoice = { ...FALLBACK_VISION }
 
 export interface SourceMeta {
   name: string

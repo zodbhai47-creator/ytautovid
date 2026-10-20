@@ -16,6 +16,8 @@ export interface StoredAsset {
   height?: number
   /** Small JPEG data URL captured at ingest. */
   thumbnail?: string
+  /** Pipeline-generated audio, replaced when generation is rerun. */
+  derived?: 'speech' | 'speech-cut'
 }
 
 interface StudioDB extends DBSchema {

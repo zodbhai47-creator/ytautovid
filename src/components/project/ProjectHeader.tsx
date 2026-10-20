@@ -9,12 +9,20 @@ import { cn, formatRelative } from '@/lib/utils'
 export interface ProjectHeaderProps {
   project: Project
   assetCount: number
+  generating?: boolean
   onRename: (name: string) => Promise<boolean>
   onGenerate: () => void
   onDelete: () => void
 }
 
-export function ProjectHeader({ project, assetCount, onRename, onGenerate, onDelete }: ProjectHeaderProps) {
+export function ProjectHeader({
+  project,
+  assetCount,
+  generating = false,
+  onRename,
+  onGenerate,
+  onDelete,
+}: ProjectHeaderProps) {
   const navigate = useNavigate()
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState(project.name)
@@ -126,9 +134,9 @@ export function ProjectHeader({ project, assetCount, onRename, onGenerate, onDel
             <Clapperboard aria-hidden className="h-4 w-4" />
             Open editor
           </Button>
-          <Button onClick={onGenerate}>
+          <Button onClick={onGenerate} isLoading={generating} disabled={generating}>
             <Sparkles aria-hidden className="h-4 w-4" />
-            Generate
+            {generating ? 'Working…' : project.timeline ? 'Regenerate' : 'Generate'}
           </Button>
           <Button
             variant="ghost"

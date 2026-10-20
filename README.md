@@ -5,9 +5,10 @@ pick a style, and AutoEdit transcribes it, plans the edit with an AI director, f
 free/public-domain B-roll, and builds an editable timeline with captions, motion graphics, maps
 and sound. Preview and export both come from the same canvas renderer.
 
-> **Status: Phase 3 of 12.** The app shell, password gate, provider layer, Settings (keys,
-> connection tests, model lists, AI cascade) and local project ingest are in place. Generation,
-> the renderer, the editor and export are built phase by phase (see `docs/PROGRESS.md`).
+> **Status: Phase 4 of 12.** The app shell, password gate, provider layer, Settings, local
+> project ingest, transcription/cut list, AI director, footage search + vision verification,
+> timeline assembly and a playable draft preview are in place. The renderer, manual editor and
+> export are built phase by phase (see `docs/PROGRESS.md`).
 
 ## Stack
 
@@ -68,15 +69,16 @@ The bypass is compiled out of production builds and never affects the deployed g
   constant-time SHA-256 comparison and rate-limits repeated failures per IP.
 - On success it sets `ae_session`: `HttpOnly`, `SameSite=Strict`, `Secure` on Vercel
   production/preview, 30-day expiry, signed with HMAC-SHA256 (`SESSION_SECRET`).
-- `GET /api/me` is the session probe. Every future `/api` route calls `requireAuth(req, res)`.
+- `GET /api/me` is the session probe. Every `/api` route calls `requireAuth(req, res)`.
 - `POST /api/logout` clears the cookie.
 
 ## Projects and uploads
 
 Projects are local-first. Uploading an MP4/MOV/WebM (up to 4 GB) reads its duration, resolution
 and a thumbnail in the browser, then stores the original file in IndexedDB alongside the project
-JSON. A voiceover can be added at creation or later from the project page. Nothing is uploaded to
-a server until a future generation step needs it.
+JSON. A voiceover can be added at creation or later from the project page. Source footage never
+leaves the browser; generation only sends the extracted voice WAV to Deepgram and selected public
+thumbnails to the configured AI provider.
 
 - Dashboard and Library read the same IndexedDB records; cards, counts and the storage meter are real.
 - Deleting a project or a source file removes its blobs in the same transaction.
@@ -84,6 +86,41 @@ a server until a future generation step needs it.
   projects are gone; there is no cloud sync.
 - The timeline contract in `src/types/timeline.ts` is already the source of truth for later phases.
   Ingest only marks the `ingest` pipeline step done and fills `project.pipeline.ingest.data`.
+
+## Transcription and AI generation
+
+Press **Generate** on a project to run the full pipeline in the browser. Completed steps are
+saved after each stage, so a failed run can be retried and **Regenerate** rebuilds the draft
+without duplicating source files.
+
+1. **Audio** — the first uploaded video (or the separate voiceover) is decoded to mono 16 kHz
+   WAV. The full voice track and the cut result are stored as derived assets in IndexedDB.
+2. **Transcribe** — the browser asks `POST /api/deepgram-token` for a five-minute Deepgram
+   token, then uploads the WAV **directly to Deepgram** (`nova-3`, word timestamps,
+   smart formatting). Audio never passes through the app server, so long recordings are not
+   limited by serverless request-size caps.
+3. **Cut list** — removes configured filler words plus silences longer than the style threshold,
+   rewrites the voice WAV and remaps word timings. Removed words are excluded from captions.
+4. **AI director** — the exact-match cascade (`claude-opus-4-6` → `claude-sonnet-4-6` →
+   `claude-haiku-4-5` → Gemini) returns a beat plan whose beats align to the spoken transcript.
+   Every beat asks for three specific archive queries and a visual hook in the first three seconds.
+5. **Footage search** — `POST /api/footage` searches Pexels, Pixabay, Flickr, NASA, Openverse,
+   Wikimedia, Internet Archive and the Library of Congress independently, then ranks and caps the
+   merged candidates.
+6. **Vision verify** — the top six thumbnails per beat are scored 0–10 against the exact spoken
+   sentence; the strongest candidate that scores at least 6 is used.
+7. **HyperMotion assembly** — builds the timeline with 1.2–5.5 s B-roll clips, no asset repeat
+   inside 60 seconds, the best shot in the opening three seconds, captions and the chosen look.
+   The saved `project.timeline` remains the only source of truth.
+8. **Validate + preview** — checks track bounds, asset references, caption ranges and duration,
+   then plays the draft with the cut voice track, muted video layers, Ken Burns motion, grade,
+   vignette and word-highlighted captions. Play, seek, mute and fullscreen work; editing stays
+   read-only until the editor phase.
+
+`/api/ai` and `/api/footage` return HTTP 200 with `{ ok: false, error }` for upstream failures so
+the pipeline can show which provider failed instead of losing the message behind a generic 500.
+Vision thumbnails are fetched and inlined server-side; `.env.example` documents the test-only
+`AE_ALLOW_PRIVATE_IMAGES=1` escape hatch. Never enable it in production.
 
 ## Providers and keys
 
@@ -99,6 +136,7 @@ change:
 | Deepgram | `DEEPGRAM_API_KEY` | `DEEPGRAM_BASE_URL` |
 | Pexels / Pixabay / Flickr | `*_API_KEY` | `*_BASE_URL` |
 | NASA | `NASA_API_KEY` (optional) | `NASA_BASE_URL` |
+| Openverse / Wikimedia / Internet Archive / LOC | none | `*_BASE_URL` |
 
 - `GET /api/providers` reports what is configured and which base URL is in effect — never a key.
 - `POST /api/test` makes the cheapest authenticated request and returns latency or a readable
@@ -114,16 +152,18 @@ Connection tests and model lists need the API runtime (`npx vercel dev`), not ju
 ## Layout
 
 ```
-api/                     Vercel functions: auth, provider tests/models and adapters
-src/components/project/  Project cards, create dialog, media list, pipeline, header
+api/                     Vercel functions: auth, providers, AI cascade, footage, Deepgram token
+src/components/project/  Project cards, create dialog, media list, pipeline, header, preview
+src/components/preview/  Timeline player, media layers, captions, grade overlays
 src/components/settings/ Provider cards, AI cascade, sources, storage
-src/hooks/               Provider status/model fetching, project list + storage usage
-src/lib/                 API client, key overrides, IndexedDB, ingest, media probes
+src/hooks/               Provider data, project generation, asset URLs, storage usage
+src/lib/pipeline/        Audio, Deepgram, cuts, director, search, vision verify, assemble, validate
+src/lib/                 API client, key overrides, IndexedDB, ingest, media probes, WAV tools
 src/components/ui/       Design system (Button, Input, Modal, Toast, …)
 src/components/layout/   Sidebar, TopBar, AppShell, auth gate screens
 src/pages/               One file per route
 src/providers/           Auth context
-src/types/               HyperMotion timeline + EditStyle contracts
+src/types/               HyperMotion timeline, generation payloads + EditStyle contracts
 PROJECT_BRIEF.md         Product, stack, hard rules and data model
 docs/PROGRESS.md         Phase log, decisions, known issues
 ```

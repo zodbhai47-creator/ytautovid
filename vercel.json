@@ -3,7 +3,10 @@
   "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
   "functions": {
     "api/test.ts": { "maxDuration": 30 },
-    "api/models.ts": { "maxDuration": 30 }
+    "api/models.ts": { "maxDuration": 30 },
+    "api/deepgram-token.ts": { "maxDuration": 30 },
+    "api/ai.ts": { "maxDuration": 300 },
+    "api/footage.ts": { "maxDuration": 60 }
   },
   "headers": [
     {

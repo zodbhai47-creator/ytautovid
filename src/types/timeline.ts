@@ -34,6 +34,7 @@ export interface AssetRef {
   origin: 'upload' | 'stock' | 'bundled'
   blobKey?: string // IndexedDB key once downloaded
   url?: string // remote URL (stock)
+  posterUrl?: string // stock thumbnail used while a remote video loads
   width?: number
   height?: number
   duration?: number

@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 3 complete — October 2026_
+_Last updated: Phase 4 complete — October 2026_
 
 ## Done
 
@@ -98,6 +98,47 @@ _Last updated: Phase 3 complete — October 2026_
 - **Styles:** `src/lib/stylePresets.ts` holds the eight stable ids/aspects used when creating a
   project; Style Studio itself stays presentational until Phase 10.
 
+### Phase 4 — Transcription, AI director, B-roll and draft preview
+- **Server endpoints (all authenticated):**
+  - `POST /api/deepgram-token` exchanges `DEEPGRAM_API_KEY` for a five-minute Deepgram token
+    (`POST /v1/auth/grant`). The browser then uploads the extracted WAV straight to Deepgram, so
+    audio never hits the serverless body limit. Rate limit: 30 / 10 min per IP.
+  - `POST /api/ai` runs a bounded provider cascade for text or vision. It accepts at most six
+    public thumbnails (or data URLs), fetches and inlines them server-side with size/redirect/
+    private-host checks, and returns HTTP 200 with `{ ok: false, attempts }` when every provider
+    fails. Rate limit: 50 / 10 min per IP.
+  - `POST /api/footage` searches eight sources independently (Pexels, Pixabay, Flickr, NASA,
+    Openverse, Wikimedia, Internet Archive, LOC), normalizes and ranks the merge, and caps it at
+    24 candidates. Source failures are reported per source, not fatal. Rate limit: 90 / 10 min.
+  - `vercel.json` now sets `api/ai.ts` to 300 s, `api/footage.ts` to 60 s and the token endpoint
+    to 30 s.
+- **Browser pipeline (`src/lib/pipeline/`):**
+  - `audio.ts` decodes the spoken source to mono 16 kHz WAV and stores the full track as a derived
+    asset; `transcribe.ts` requests the token and posts the WAV directly to Deepgram `nova-3`
+    with word timestamps.
+  - `cuts.ts` removes configured filler words and silences, rewrites the cut WAV, and maps only
+    kept words to the new timeline. Filler removal now forces a real cut even when the filler sits
+    mid-phrase (the first QA pass exposed that only removing it from captions left “um” audible).
+  - `director.ts` uses the saved cascade (`claude-opus-4-6` → `claude-sonnet-4-6` →
+    `claude-haiku-4-5` → Gemini) with transcript-aligned beats, three specific queries per beat
+    and a strongest-visual hook in the first three seconds.
+  - `search.ts`, `verify.ts`, `assemble.ts`, `validate.ts`: search, score the top six thumbnails
+    0–10, require a winner ≥ 6, then build 1.2–5.5 s B-roll clips with no asset repeat inside
+    60 s. Captions, grade, vignette, Ken Burns and the chosen look come from the style config.
+    The saved `project.timeline` remains the source of truth; completed steps survive a reload
+    and can be resumed or regenerated.
+- **Draft preview:** `TimelinePreview` / `PreviewStage` / `CaptionOverlay` play the cut WAV as the
+  audio master, mute video layers, sync B-roll source time, render grade/vignette layers and
+  word-highlighted captions, and expose play/pause, seek, mute and fullscreen. Manual editing is
+  still read-only by design.
+- **Project UI:** Generate/Regenerate, per-step status/detail, inline failures, derived-audio
+  assets in the source list, and a Draft preview card on the project page. The editor route shows
+  the generated timeline and the same preview.
+- **Security:** keys stay in env/localStorage overrides on the server boundary; the only direct
+  browser provider call is the token-authorized Deepgram upload. `/api/ai` and `/api/footage`
+  fail soft with readable errors. `AE_ALLOW_PRIVATE_IMAGES=1` exists only for the local test
+  harness and is documented as never-for-production.
+
 ## Deviations from the brief (intentional)
 
 | Item | Brief | Actual | Why |
@@ -106,12 +147,13 @@ _Last updated: Phase 3 complete — October 2026_
 | Vite / TS | (unspecified) / 5 | 8.3 / 6.0 | Current stable scaffold. Strict mode explicitly enabled. |
 | Icons | lucide-react | same | — |
 | Mono font | JetBrains Mono named | bundled via `@fontsource/jetbrains-mono` | Guarantees the timecode look offline. |
-| `vercel.json` `maxDuration` | 300 for `api/ai.ts` | deferred | The function does not exist until Phase 4; referencing it now can fail deployment. |
+| `vercel.json` `maxDuration` | 300 for `api/ai.ts` | 300 s AI, 60 s footage, 30 s token/test/models | The long cascade needs room; the smaller endpoints stay bounded by their upstream timeouts. |
 | Provider cards | keyed services from the guide | 8 cards, including NASA | NASA appeared in the source list but had no key field; the adapter falls back to `DEMO_KEY`. |
 | Base URL control | environment only | environment + optional per-browser override | Providers are expected to change when a plan ends; re-pointing should not require a redeploy. Overrides are allowlisted, HTTPS-only and validated server-side. |
-| Function limits | 300 s for AI | 30 s for `api/test.ts` and `api/models.ts` | Both are bounded by a 12 s upstream timeout; default duration is plenty. |
 | Project state | zustand | repository modules + React hooks | No cross-page timeline state exists yet; zustand is introduced with editor undo/redo in the editor phase. |
 | Upload cap | (guide copy says 4 GB) | 4 GB enforced before ingest | Fails fast with a readable message instead of half-writing a blob. |
+| Font payload | Montserrat + JetBrains Mono | Latin subsets only | Keeps the offline font bundle small; the interface and current copy are English. |
+| Test images | public thumbnails only | `AE_ALLOW_PRIVATE_IMAGES=1` opt-in for the local harness | Lets the mock upstream serve 127.0.0.1 JPEGs; the default private-host/SSRF guard stays on in production. |
 
 ## How to verify Phase 1
 
@@ -217,24 +259,68 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
 - **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines (largest:
   `src/pages/ProjectPage.tsx` at 293, after the header and probe logic were split out).
 
-## Next — Phase 4
+## How to verify Phase 4
 
-- Awaiting sign-off, then continue with transcription and the cut list from the build guide
-  (audio extraction, Deepgram word timestamps, silence/filler removal).
-- Add `maxDuration: 300` for `api/ai.ts` when that function lands.
-- Promote the throwaway auth/provider/browser harnesses into a committed `npm run test:api`
-  (needs a bundled TS test entry; see Known issues).
+1. Set `DEEPGRAM_API_KEY`, at least one AI key (Anthropic preferred, Gemini for vision) and one
+   footage source key in `.env.local`; run `npx vercel dev`.
+2. Create or open a talking-head project with an MP4 that has speech, then press **Generate**.
+3. Watch the pipeline reach `9 / 9`. Steps remain saved individually; a failure shows the exact
+   provider/source message and can be retried without re-uploading.
+4. Open **Draft preview**: the cut voice plays, B-roll starts in the first three seconds, captions
+   highlight words, and filler words are absent from both captions and audio.
+5. Reload → the timeline/preview persist. **Regenerate** → it rebuilds without duplicating source
+   or derived assets. **Open editor** → the same timeline previews, editing stays read-only.
+6. Confirm `/api/deepgram-token`, `/api/ai` and `/api/footage` reject unauthenticated calls and
+   return readable `{ ok: false }` errors when a provider key is missing.
+7. `npm run build` must finish with zero type errors.
+
+### Verification evidence (Phase 4)
+
+- **API harness:** 8/8 checks passed against bundled real handlers with a local mock upstream:
+  missing/signed session, Deepgram token grant, director cascade (`anthropic/claude-opus-4-6`),
+  fallback after a broken Anthropic base URL (`anthropic:false → gemini:true`), footage merge
+  (24 candidates / 8 sources), all three queries retained, and vision scores
+  `4,8,6,3,7,2` with a winner over 6.
+- **Browser flow (CDP, fresh profile, production build):** 43/43 checks passed:
+  - created and ingested a 3 s 640×360 talking-head fixture, then generated `9 / 9`;
+  - transcript “This is a test **um** of …” was cut to 2.86 s in two spans; the filler was absent
+    from the 10 kept words and the cut WAV was a stored derived asset referenced by the preview;
+  - director returned one transcript-aligned beat with three queries; search hit all eight
+    sources; Gemini scored the top six thumbnails and picked the score-8 candidate;
+  - timeline had one 2.85 s B-roll clip starting at 0 (`srcIn 0.15`), three caption groups, a
+    rebuilt main track and successful validation;
+  - reload preserved the timeline; playback advanced to 1.36 s with a decoded remote B-roll video
+    (`readyState 4`) and the caption “of the AutoEdit Studio”; seeking to 1.6 s worked;
+  - the editor route showed the generated timeline/read-only notice; 390 px had no horizontal
+    overflow and all actions stayed inside the viewport;
+  - Regenerate returned to `ready` with 3 stored assets (2 derived) and one stock ref, with no
+    duplicates; no uncaught runtime or console errors.
+- **Visual QA:** 1600×1100 captures before generation, generated project, playback, seek and
+  editor; 390 px project capture after the mobile grid/header fixes.
+- **Build/lint:** `npm run build` passes (`tsc -b && vite build`); oxlint reports only the
+  pre-existing effect/export warnings.
+- **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines (largest:
+  `src/pages/LibraryPage.tsx` at 289; all new Phase 4 files are smaller).
+
+## Next — Phase 5
+
+- Awaiting sign-off before the next build-guide phase. Manual editing, the shared canvas
+  renderer, export and the remaining timeline tracks are still ahead.
+- Promote the throwaway auth/provider/API/browser harnesses into a committed `npm run test:api`
+  plus a browser smoke test (needs a bundled TS test entry; see Known issues).
 
 ## Known issues / notes
 
-- Uploads and project persistence are real; transcription, generation, the editor timeline and
-  export are still placeholders and show a clear toast.
+- The draft preview is a DOM/video approximation, not yet the shared canvas renderer used by
+  export. B-roll layers, captions, grade and vignette are real; transitions, graphics, maps,
+  music and SFX arrive in later phases. Manual timeline editing and export remain placeholders.
 - Uploaded files live only in the current browser profile (IndexedDB). Clearing site data
   deletes them; there is no cloud sync. The 4 GB per-file cap and browser quota are enforced.
 - `api/_auth.ts` starts with `_`; it is a helper module, not a public endpoint.
-- No committed test runner yet. Phase 1 auth (17 checks), Phase 2 providers (47) and Phase 3
-  ingest (26) ran from throwaway scripts in the OS temp folder. Promoting them needs a bundled
-  TS test entry so Node can resolve the extensionless API imports.
+- No committed test runner yet. Phase 1 auth (17 checks), Phase 2 providers (47), Phase 3 ingest
+  (26), Phase 4 API (8) and Phase 4 browser flow (43) ran from throwaway scripts in the OS temp
+  folder. Promoting them needs a bundled TS test entry so Node can resolve the extensionless API
+  imports.
 - A provider may be unreachable from the deployment region (for example a proxy that only
   allows certain IPs). The Test button reports the transport failure rather than guessing.
 - `npm install` reports dev-tooling audit warnings and npm 11 blocked esbuild's postinstall;

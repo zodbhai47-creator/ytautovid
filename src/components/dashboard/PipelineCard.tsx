@@ -6,11 +6,11 @@ const pipeline = [
   ['02', 'Audio', 'Extract mono 16 kHz voice'],
   ['03', 'Transcribe', 'Word-level timestamps'],
   ['04', 'Cut list', 'Remove silences and fillers'],
-  ['05', 'Director', 'Plan beats, graphics and maps'],
+  ['05', 'Director', 'Plan exact-match beats'],
   ['06', 'Search', 'Query eight free sources'],
-  ['07', 'Verify', 'Vision-check every shot'],
+  ['07', 'Verify', 'Score shots against the sentence'],
   ['08', 'Assemble', 'Build the HyperMotion timeline'],
-  ['09', 'Validate', 'Rules, overlaps and licences'],
+  ['09', 'Validate', 'Clip lengths, overlaps and repeats'],
 ] as const
 
 export function PipelineCard() {
