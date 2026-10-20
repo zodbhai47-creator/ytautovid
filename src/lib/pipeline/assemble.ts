@@ -11,6 +11,8 @@ import type {
 } from '@/types/generation'
 import type { Project } from '@/types/timeline'
 import { buildCaptions } from '@/lib/captions'
+import { buildGraphicsTrack } from '@/lib/pipeline/assembleGraphics'
+import { buildMapsTrack } from '@/lib/pipeline/assembleMaps'
 import type { StyleConfig } from '@/lib/styleConfig'
 
 const LIMITS = { min: 1.2, max: 5.5, repeatWindow: 60 }
@@ -182,6 +184,11 @@ export async function assembleTimeline(
   const main = mainTrack(project, cuts)
   const broll = brollTrack(plan, search, verify, style)
   const captions = buildCaptions(cuts.words, style.caption)
+  const graphics = buildGraphicsTrack(plan, style, cuts.duration)
+  const maps = buildMapsTrack(plan, style, cuts.duration)
+  const tracks: Track[] = [main, broll.track]
+  if (maps) tracks.push(maps)
+  if (graphics) tracks.push(graphics)
 
   const timeline: Timeline = {
     version: 1,
@@ -190,7 +197,7 @@ export async function assembleTimeline(
     height,
     aspect: style.aspect,
     duration: cuts.duration,
-    tracks: [main, broll.track],
+    tracks,
     captions,
     audio: {
       voice: { assetId: cuts.cutAssetId, gainDb: 0 },
@@ -210,7 +217,9 @@ export async function assembleTimeline(
     updatedAt: Date.now(),
   }
 
-  onProgress(`${broll.clips} clips · ${captions.groups.length} captions`)
+  onProgress(
+    `${broll.clips} clips · ${captions.groups.length} captions · ${graphics?.items.length ?? 0} graphics · ${maps?.items.length ?? 0} maps`,
+  )
   return {
     project: nextProject,
     data: {
@@ -219,6 +228,8 @@ export async function assembleTimeline(
       brollClips: broll.track.items.length,
       captions: captions.groups.length,
       credits: broll.assets.length,
+      graphics: graphics?.items.length ?? 0,
+      maps: maps?.items.length ?? 0,
     },
   }
 }

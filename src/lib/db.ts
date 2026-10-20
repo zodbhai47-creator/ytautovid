@@ -79,14 +79,20 @@ export async function saveProject(project: Project): Promise<void> {
 export async function deleteProject(id: string): Promise<void> {
   const db = await connect()
   const tx = db.transaction(['projects', 'assets', 'blobs'], 'readwrite')
+  const projectStore = tx.objectStore('projects')
   const assetStore = tx.objectStore('assets')
-  const assets = await assetStore.index('by-project').getAll(id)
+  const blobStore = tx.objectStore('blobs')
+  const [project, assets] = await Promise.all([
+    projectStore.get(id),
+    assetStore.index('by-project').getAll(id),
+  ])
 
   for (const asset of assets) {
-    await tx.objectStore('blobs').delete(asset.blobKey)
+    await blobStore.delete(asset.blobKey)
     await assetStore.delete(asset.id)
   }
-  await tx.objectStore('projects').delete(id)
+  for (const exported of project?.exports ?? []) await blobStore.delete(exported.blobKey)
+  await projectStore.delete(id)
   await tx.done
 }
 
@@ -123,6 +129,16 @@ export async function getBlob(key: string): Promise<Blob | null> {
   return (await db.get('blobs', key)) ?? null
 }
 
+export async function putBlob(key: string, blob: Blob): Promise<void> {
+  const db = await connect()
+  await db.put('blobs', blob, key)
+}
+
+export async function deleteBlob(key: string): Promise<void> {
+  const db = await connect()
+  await db.delete('blobs', key)
+}
+
 export async function storageEstimate(): Promise<{ usage: number; quota: number }> {
   if (!navigator.storage?.estimate) return { usage: 0, quota: 0 }
   try {
@@ -145,7 +161,7 @@ export async function requestPersistentStorage(): Promise<boolean> {
 export function storageErrorMessage(error: unknown): string {
   if (error instanceof DOMException) {
     if (error.name === 'QuotaExceededError') {
-      return 'This browser is out of storage space. Delete a project or export to make room.'
+      return 'This browser is out of storage space. Delete a project or clear site data to make room.'
     }
     if (error.name === 'SecurityError' || error.name === 'InvalidStateError') {
       return 'Local storage is blocked in this browser mode. Disable private browsing or allow site data.'

@@ -195,6 +195,11 @@ export class ExportSource implements FrameSource {
     return this.failures.get(assetId)
   }
 
+  /** All decode/open errors collected while warming frames. */
+  failureEntries(): { assetId: string; message: string }[] {
+    return [...this.failures.entries()].map(([assetId, message]) => ({ assetId, message }))
+  }
+
   destroy(): void {
     for (const slot of this.videos.values()) slot.input.dispose()
     for (const slot of this.images.values()) slot.image.src = ''

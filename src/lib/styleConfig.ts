@@ -1,4 +1,4 @@
-import type { Aspect, CaptionStyle, Look } from '@/types/timeline'
+import type { Aspect, CaptionStyle, GraphicTemplate, Look } from '@/types/timeline'
 import { styleSummary } from '@/lib/stylePresets'
 
 export interface StylePacing {
@@ -9,6 +9,8 @@ export interface StylePacing {
   brollDensity: number
 }
 
+export type GraphicsDensity = 'low' | 'medium' | 'high'
+
 export interface StyleConfig {
   id: string
   name: string
@@ -17,6 +19,18 @@ export interface StyleConfig {
   caption: CaptionStyle
   look: Look
   accent: string
+  /** How often generated overlays may appear. */
+  graphicsDensity: GraphicsDensity
+  /** Templates the assembler is allowed to emit for this style. */
+  enabledGraphics: GraphicTemplate[]
+  /** Whether location mentions in the plan may become animated maps. */
+  maps: boolean
+}
+
+interface GraphicsDefaults {
+  density: GraphicsDensity
+  enabled: GraphicTemplate[]
+  maps: boolean
 }
 
 function captionFor(aspect: Aspect, upper: boolean, boxed: boolean): CaptionStyle {
@@ -46,9 +60,21 @@ function config(
   look: Look,
   caption: CaptionStyle,
   accent: string,
+  graphics: GraphicsDefaults,
 ): StyleConfig {
   const summary = styleSummary(id)
-  return { id: summary.id, name: summary.name, aspect: summary.aspect, pacing, look, caption, accent }
+  return {
+    id: summary.id,
+    name: summary.name,
+    aspect: summary.aspect,
+    pacing,
+    look,
+    caption,
+    accent,
+    graphicsDensity: graphics.density,
+    enabledGraphics: graphics.enabled,
+    maps: graphics.maps,
+  }
 }
 
 /** Built-in pacing, caption and grade defaults until Style Studio becomes editable. */
@@ -61,6 +87,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'vintage', vignette: 0.3, grain: 0.18, letterbox: true },
         captionFor('16:9', false, false),
         '#d8b46a',
+        {
+          density: 'high',
+          enabled: ['chapterTitle', 'dateStamp', 'lowerThird', 'statCounter', 'quoteCard', 'timeline', 'sourceTag'],
+          maps: true,
+        },
       )
     case 'youtube-explainer':
       return config(
@@ -69,6 +100,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'punchy', vignette: 0.1, grain: 0.02, letterbox: false },
         captionFor('16:9', false, true),
         '#facc15',
+        {
+          density: 'high',
+          enabled: ['kineticTitle', 'lowerThird', 'statCounter', 'bulletList', 'barCompare', 'progressBar', 'subscribeCta'],
+          maps: true,
+        },
       )
     case 'fast-shorts':
       return config(
@@ -77,6 +113,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'punchy', vignette: 0.12, grain: 0.03, letterbox: false },
         captionFor('9:16', true, false),
         '#a855f7',
+        {
+          density: 'high',
+          enabled: ['kineticTitle', 'lowerThird', 'statCounter', 'progressBar', 'subscribeCta'],
+          maps: false,
+        },
       )
     case 'podcast-clips':
       return config(
@@ -85,6 +126,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'warm', vignette: 0.18, grain: 0.04, letterbox: false },
         captionFor('9:16', false, true),
         '#fb7185',
+        {
+          density: 'low',
+          enabled: ['lowerThird', 'quoteCard', 'subscribeCta'],
+          maps: false,
+        },
       )
     case 'cinematic-story':
       return config(
@@ -93,6 +139,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'teal-orange', vignette: 0.28, grain: 0.12, letterbox: true },
         captionFor('16:9', false, false),
         '#e2b86b',
+        {
+          density: 'medium',
+          enabled: ['chapterTitle', 'kineticTitle', 'quoteCard', 'dateStamp', 'statCounter'],
+          maps: true,
+        },
       )
     case 'business-finance':
       return config(
@@ -101,6 +152,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'cool', vignette: 0.12, grain: 0.02, letterbox: false },
         captionFor('16:9', false, false),
         '#38bdf8',
+        {
+          density: 'high',
+          enabled: ['statCounter', 'barCompare', 'kineticTitle', 'lowerThird', 'progressBar'],
+          maps: true,
+        },
       )
     case 'minimal':
       return config(
@@ -109,6 +165,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'none', vignette: 0.06, grain: 0, letterbox: false },
         captionFor('16:9', false, false),
         '#e5e7eb',
+        {
+          density: 'low',
+          enabled: ['lowerThird', 'chapterTitle', 'dateStamp'],
+          maps: false,
+        },
       )
     case 'documentary-clean':
     default:
@@ -118,6 +179,11 @@ export function styleConfig(id: string): StyleConfig {
         { grade: 'matte', vignette: 0.18, grain: 0.06, letterbox: false },
         captionFor('16:9', false, false),
         '#c084fc',
+        {
+          density: 'medium',
+          enabled: ['chapterTitle', 'lowerThird', 'quoteCard', 'statCounter', 'sourceTag'],
+          maps: true,
+        },
       )
   }
 }

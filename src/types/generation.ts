@@ -114,6 +114,8 @@ export interface AssembleData {
   brollClips: number
   captions: number
   credits: number
+  graphics: number
+  maps: number
 }
 
 export interface ValidationCheck {

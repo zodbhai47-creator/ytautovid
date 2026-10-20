@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 6 complete — October 2026_
+_Last updated: Phase 7 complete — October 2026_
 
 ## Done
 
@@ -432,24 +432,109 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
 - **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines; the largest is
   still `src/lib/ingest.ts` at 294.
 
-## Next — Phase 7 (awaiting sign-off)
+### Phase 7 — Generated graphics/maps + MP4/WebM export
+- **Assembly integration:** `assembleTimeline` now asks the deterministic generators for overlays
+  and maps, inserts them after main/B-roll, and reports counts in `AssembleData`. The track order
+  stays `main → broll → maps → graphics`, matching `renderFrame`'s bottom-to-top draw order.
+  Project, editor, timeline rail and pipeline surfaces show the resulting graphics/map counts.
+- **Graphics generation:** `assembleGraphics.ts` + `graphicLayout.ts` turn plan cues into
+  `kineticTitle`, `chapterTitle` (8+ beats), `lowerThird`, `statCounter`, `dateStamp`, `quoteCard`
+  and `subscribeCta` items. Every style carries `graphicsDensity` (low/medium/high) and an
+  `enabledGraphics` allowlist, so a minimal or podcast style stays sparse while explainers and
+  finance get denser overlays. Candidate priority is deterministic; items need a 0.75 s breathing
+  gap, stay inside the timeline, and use aspect-specific safe boxes. Density caps the count at
+  approximately one overlay per 14 s / 8 s / 4.8 s, with a minimum target of two overlays for
+  clips of 6 s+.
+  `easeOutCubic` entrances/exits come from the existing Phase 6 motion layer.
+- **Map generation:** `assembleMaps.ts` + `placeIndex.ts` detect the earliest country or city
+  mention in each beat, de-duplicate scenes and emit up to three 2.8–5.25 s map items. The bundled
+  gazetteer includes aliases (`USA`, `UK`, `UAE`, `Czech Republic`, etc.) and city pins. Maps are
+  style-gated (`maps: false` for shorts, podcast clips and minimal), use style-specific projection
+  and theme, highlight the matching Natural Earth country, and add dashed city-to-city routes when
+  consecutive locations have pins. No tiles, network requests or API keys are involved.
+- **Audio mixdown:** `audioMix.ts` schedules voice, optional music and SFX into a 48 kHz stereo
+  `OfflineAudioContext`. Music gain ramps down over detected word ranges (attack/release from the
+  timeline), SFX start at their cue times, and the result is peak-limited and approximately
+  normalized toward the timeline's `normalizeLufs` target. Missing/undecodable assets become
+  warnings instead of aborting the export.
+- **MediaBunny export:** `exportVideo.ts` chooses `avc` + `aac` for MP4 or VP9 → VP8 → AV1 with
+  Opus/Vorbis for WebM, checks browser encoder support, creates `CanvasSource` +
+  `AudioBufferSource` tracks and a `BufferTarget`, and advances `renderFrame` one frame at a time.
+  Every visual frame is warmed through `ExportSource` first. Progress reports preparation,
+  rendering and finalization; `AbortSignal` cancels cleanly. QA caught that `new Quality(number)`
+  is a qualitative-quality shorthand, not a bitrate; the export now uses
+  `new Quality({ bitrate, bitrateMode })`, and actual file sizes match the estimate.
+- **Export UI:** `ExportDialog` is lazy-loaded from the editor. It offers MP4/WebM, high/balanced/
+  compact presets, a 1–30 Mbps bitrate slider, live size estimate, format dimensions/fps/duration,
+  progress, cancellation, warnings, and explicit **Download again** and **Credits.txt** actions.
+  The encoded blob is offered as an immediate download and is persisted in IndexedDB;
+  `Project.exports` keeps the newest eight files. `deleteProject` now removes export blobs along with project assets, and
+  pruning removes the oldest blob when the cap is exceeded. `credits.ts` lists every credited
+  stock asset used by the timeline plus Natural Earth attribution.
 
-- Full export pipeline: mix voice/music/SFX, encode through MediaBunny using `ExportSource` and the
-  exact `renderFrame` output, and persist MP4/WebM files with progress/error UI. Manual timeline
-  editing stays Phase 9.
-- Emit graphics/maps from timeline assembly using the existing style fields (`enabledGraphics`,
-  `graphicsDensity`, `maps`); the renderer and samples are ready, but generated projects do not
-  request them yet.
+#### How to verify Phase 7
+
+1. Generate a project whose narration includes a number and a recognizable place (e.g. “New York
+   welcomed 2 million people”). Open the editor: the rail reports graphics/maps, and seeking past
+   `t=0` shows the overlay/map layers. `npm run dev` with `VITE_DEV_BYPASS_AUTH=true` can use any
+   seeded ready project; no upload is required for `/dev/render`.
+2. Click **Export**, choose MP4 or WebM, a quality preset and a bitrate, then export. Progress
+   advances through rendering/finalization; **Cancel export** stops without adding an export.
+3. On success the file downloads and the result remains available via **Download again**;
+   **Credits.txt** downloads the attribution text. Reload the editor and export again to confirm
+   the saved-export cap still holds.
+4. `npm run build` must finish with zero type errors; `npm run lint` should show only the existing
+   effect/export warnings.
+
+### Verification evidence (Phase 7)
+
+- **Assembly + generation (CDP, Vite dev):** a synthetic 16 s, four-beat plan produced 2 graphics
+  and 3 maps; `renderFrame` comparisons at 0.5/2.9/9.5/11.5 s showed nonzero graphic contributions,
+  and the sampled frame changed whenever a map scene was active. A 12 s `assembleTimeline` call
+  returned tracks in `main, broll, maps, graphics` order with 2 maps and 2 graphics, plus matching
+  `AssembleData` counts. A seven-style sweep emitted only allowed templates and every emitted box
+  stayed inside the normalized frame.
+- **Gazetteer:** all 62 country names in `placeIndex.ts` resolve through `world-atlas`
+  `countries-110m`; a missing small-state entry found during QA was removed rather than left as a
+  highlightless scene.
+- **Export formats:** a 1280×720, 30 fps, 16 s fixture exported 480 frames. MediaBunny parsed the
+  MP4 as `avc` + `aac`, 48 kHz stereo, duration 16 s, 6.2 MB at the balanced preset; WebM parsed as
+  `vp9` + `opus`, 5.6 MB; compact MP4 was 4.2 MB against a 4.2 MB estimate. The first QA pass
+  exposed the `Quality(number)` mistake as a 47 MB file; the explicit-bitrate fix was re-tested.
+- **Audio:** the MP4's decoded audio was 16 s stereo with RMS −15.3 dBFS and peak 0.354 (non-silent,
+  normalized). A synthetic voice/music/SFX mix measured exactly 12.0 dB of music ducking inside
+  speech versus an open gap, a nonzero SFX band difference, and no warnings. Missing audio is
+  represented as a warning, not a failed export.
+- **Cancellation and persistence:** cancelling at 14% showed “Export cancelled. No file was saved.”
+  and left `Project.exports` unchanged. A second run cancelled at 98% during finalization also
+  rejected with `AbortError`, so a late cancel cannot still download or persist the finished file.
+  Persistence tests confirmed the eight-file cap deletes the oldest blob, and deleting a project
+  removes its export blobs. `credits.txt` included the seeded Pexels credit and the Natural Earth
+  map attribution.
+- **Console/build/lint:** a fresh editor tab opened the lazy export dialog with zero console errors.
+  `npm run build` passes (`tsc -b && vite build`); `npm run lint` reports only the pre-existing
+  effect/export warnings. Every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines; the largest is
+  still `src/lib/ingest.ts` at 294 (`assembleGraphics.ts` is 292).
+
+## Next — Phase 8 (awaiting sign-off)
+
+- Phase 8 scope has not been assigned in this workspace. Saved exports are recorded and capped but
+  are not yet browsable in the Library; the editor is still intentionally read-only, with trim/
+  split/inspector/undo reserved for Phase 9.
 - Promote the throwaway auth/provider/API/browser/renderer harnesses into committed test scripts
   (needs a bundled TS test entry; see Known issues).
 
 ## Known issues / notes
 
-- Preview and export share `renderFrame`. Maps and graphics now render, but `assembleTimeline`
-  does not emit them yet; only the render lab exercises the full overlay set. Music/SFX remain
-  unrendered, and no MP4/WebM export UI is wired. Manual timeline editing remains Phase 9.
-- `ExportSource` is implemented and verified, but the app does not yet have an export button or
-  audio mixdown; it is the decode/preparation layer for that next step.
+- The OS-level download could not be captured by the automated browser harness: its download
+  entries reported `failed` even when the encoded blob parsed correctly. The result panel keeps
+  explicit **Download again** and **Credits.txt** buttons, and the blob is persisted locally; a
+  manual browser download remains the one UI path not captured end-to-end by automation.
+- Export encoding depends on browser WebCodecs support. H.264 MP4 may be unavailable in some
+  browsers; WebM (VP9/VP8 + Opus) is the fallback. `BufferTarget` holds the finalized file in
+  memory, so very long or high-bitrate exports can consume significant RAM.
+- Loudness normalization is approximate and peak-limited; it is not a certified LUFS measurement.
+  Generated graphics currently use the seven templates listed above, not every registry template.
 - Uploaded files live only in the current browser profile (IndexedDB). Clearing site data
   deletes them; there is no cloud sync. The 4 GB per-file cap and browser quota are enforced.
 - `api/_auth.ts` starts with `_`; it is a helper module, not a public endpoint.

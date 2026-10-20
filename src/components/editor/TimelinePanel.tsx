@@ -35,6 +35,8 @@ export function TimelinePanel({ onAction, timeline }: TimelinePanelProps) {
   const ticks = Array.from({ length: 5 }, (_, index) => (duration / 4) * index)
   const main = timeline?.tracks.find((track) => track.type === 'main')?.items ?? []
   const broll = timeline?.tracks.find((track) => track.type === 'broll')?.items ?? []
+  const graphics = timeline?.tracks.find((track) => track.type === 'graphics')?.items ?? []
+  const maps = timeline?.tracks.find((track) => track.type === 'maps')?.items ?? []
 
   const blocks = (track: string) => {
     if (!timeline) return null
@@ -49,6 +51,22 @@ export function TimelinePanel({ onAction, timeline }: TimelinePanelProps) {
         tone: 'bg-emerald-400/25 border-emerald-300/30',
       }))
     }
+    if (track === 'Graphics') {
+      return graphics.map((item) => ({
+        id: item.id,
+        start: item.start,
+        end: item.end,
+        tone: 'bg-fuchsia-400/25 border-fuchsia-300/30',
+      }))
+    }
+    if (track === 'Maps') {
+      return maps.map((item) => ({
+        id: item.id,
+        start: item.start,
+        end: item.end,
+        tone: 'bg-sky-400/25 border-sky-300/30',
+      }))
+    }
     if (track === 'Captions') {
       return timeline.captions.groups.map((group) => ({
         id: group.id,
@@ -59,6 +77,17 @@ export function TimelinePanel({ onAction, timeline }: TimelinePanelProps) {
     }
     if (track === 'Voice') {
       return [{ id: 'voice', start: 0, end: timeline.duration, tone: 'bg-accent/20 border-accent/30' }]
+    }
+    if (track === 'Music' && timeline.audio.music) {
+      return [{ id: 'music', start: 0, end: timeline.duration, tone: 'bg-indigo-400/25 border-indigo-300/30' }]
+    }
+    if (track === 'SFX') {
+      return timeline.audio.sfx.map((sfx) => ({
+        id: sfx.id,
+        start: sfx.at,
+        end: Math.min(timeline.duration, sfx.at + 0.35),
+        tone: 'bg-rose-400/30 border-rose-300/30',
+      }))
     }
     return []
   }
@@ -93,7 +122,9 @@ export function TimelinePanel({ onAction, timeline }: TimelinePanelProps) {
           </button>
         </div>
         <p className="text-[10px] text-content-faint">
-          {timeline ? `${main.length} main · ${broll.length} b-roll` : 'No timeline yet'}
+          {timeline
+            ? `${main.length} main · ${broll.length} b-roll · ${graphics.length} graphics · ${maps.length} maps`
+            : 'No timeline yet'}
         </p>
       </div>
 

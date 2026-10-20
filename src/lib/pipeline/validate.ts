@@ -1,8 +1,18 @@
-import type { Project, VideoItem } from '@/types/timeline'
+import type { GraphicItem, MapItem, Project, VideoItem } from '@/types/timeline'
 import type { ValidateData, ValidationCheck } from '@/types/generation'
 
 function brollItems(project: Project): VideoItem[] {
   const track = project.timeline?.tracks.find((item) => item.type === 'broll')
+  return track?.items ?? []
+}
+
+function graphicItems(project: Project): GraphicItem[] {
+  const track = project.timeline?.tracks.find((item) => item.type === 'graphics')
+  return track?.items ?? []
+}
+
+function mapItems(project: Project): MapItem[] {
+  const track = project.timeline?.tracks.find((item) => item.type === 'maps')
   return track?.items ?? []
 }
 
@@ -68,6 +78,30 @@ export async function validateTimeline(
     Boolean(opening),
     opening ? opening.id : 'no verified shot at the open',
   )
+
+  const graphics = graphicItems(project)
+  const badGraphics = graphics.filter(
+    (item) =>
+      item.end - item.start < 1.2 ||
+      item.start < 0 ||
+      item.end > timeline.duration + 0.01 ||
+      item.box.x < 0 ||
+      item.box.y < 0 ||
+      item.box.x + item.box.w > 1.001 ||
+      item.box.y + item.box.h > 1.001,
+  )
+  add(
+    'graphics',
+    'Graphics fit the frame and timeline',
+    badGraphics.length === 0,
+    `${graphics.length} overlays`,
+  )
+
+  const maps = mapItems(project)
+  const badMaps = maps.filter(
+    (item) => item.start < 0 || item.start >= item.end || item.end > timeline.duration + 0.01,
+  )
+  add('maps', 'Map scenes fit the timeline', badMaps.length === 0, `${maps.length} scenes`)
 
   const critical = checks
   const ok = critical.every((check) => check.ok)

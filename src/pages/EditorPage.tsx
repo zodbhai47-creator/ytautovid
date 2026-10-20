@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   AudioLines,
@@ -23,6 +23,10 @@ import { TimelinePreview } from '@/components/preview/TimelinePreview'
 import { getProject, storageErrorMessage } from '@/lib/db'
 import { readDirector } from '@/lib/pipeline/read'
 import { cn, formatTime, formatTimecode } from '@/lib/utils'
+
+const ExportDialog = lazy(() =>
+  import('@/components/export/ExportDialog').then((module) => ({ default: module.ExportDialog })),
+)
 
 const railTabs = [
   { id: 'media', label: 'Media', icon: ImageIcon },
@@ -49,8 +53,11 @@ export function EditorPage() {
   const [project, setProject] = useState<Project | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
   const timeline = project?.timeline
   const director = project ? readDirector(project) : null
+  const graphics = timeline?.tracks.find((track) => track.type === 'graphics')?.items.length ?? 0
+  const maps = timeline?.tracks.find((track) => track.type === 'maps')?.items.length ?? 0
 
   useEffect(() => {
     let alive = true
@@ -127,7 +134,7 @@ export function EditorPage() {
                 )}
               />
               {timeline
-                ? `${formatTime(timeline.duration)} · ${director?.plan.beats.length ?? 0} beats · generated`
+                ? `${formatTime(timeline.duration)} · ${director?.plan.beats.length ?? 0} beats · ${graphics} graphics · ${maps} maps`
                 : 'No generated timeline yet'}
             </p>
           </div>
@@ -149,7 +156,7 @@ export function EditorPage() {
             <Settings2 aria-hidden className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Customize</span>
           </Button>
-          <Button size="sm" onClick={phaseNote}>
+          <Button size="sm" onClick={() => setExportOpen(true)} disabled={!timeline}>
             <Download aria-hidden className="h-3.5 w-3.5" />
             Export
           </Button>
@@ -236,7 +243,7 @@ export function EditorPage() {
             <p className="text-xs font-semibold text-content">Timeline is read-only</p>
             <p className="text-[10px] leading-relaxed text-content-faint">
               {timeline
-                ? `${director?.plan.title ?? 'Generated cut'} — ${timeline.tracks.find((track) => track.type === 'broll')?.items.length ?? 0} b-roll clips, ${timeline.captions.groups.length} caption cards.`
+                ? `${director?.plan.title ?? 'Generated cut'} — ${timeline.tracks.find((track) => track.type === 'broll')?.items.length ?? 0} b-roll clips, ${graphics} graphics, ${maps} maps, ${timeline.captions.groups.length} caption cards.`
                 : 'Generate a draft to inspect beats, clips and captions.'}
             </p>
           </div>
@@ -253,6 +260,17 @@ export function EditorPage() {
           </div>
         </aside>
       </div>
+
+      {exportOpen ? (
+        <Suspense fallback={null}>
+          <ExportDialog
+            open
+            project={project}
+            onClose={() => setExportOpen(false)}
+            onProject={setProject}
+          />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

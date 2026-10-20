@@ -14,6 +14,8 @@ export function ProjectPreview({ project }: ProjectPreviewProps) {
   const timeline = project.timeline
   const director = readDirector(project)
   const broll = timeline?.tracks.find((track) => track.type === 'broll')?.items.length ?? 0
+  const graphics = timeline?.tracks.find((track) => track.type === 'graphics')?.items.length ?? 0
+  const maps = timeline?.tracks.find((track) => track.type === 'maps')?.items.length ?? 0
   const captions = timeline?.captions.groups.length ?? 0
 
   return (
@@ -38,6 +40,8 @@ export function ProjectPreview({ project }: ProjectPreviewProps) {
               <span className="font-mono">{formatTime(timeline.duration)}</span>
               <span>{director?.plan.beats.length ?? 0} beats</span>
               <span>{broll} b-roll clips</span>
+              <span>{graphics} graphics</span>
+              <span>{maps} maps</span>
               <span>{captions} captions</span>
               <span>{timeline.aspect}</span>
             </div>

@@ -50,8 +50,12 @@ function stepMeta(project: Project, id: PipelineStep): string | undefined {
     return verify ? `${verify.verified} verified` : undefined
   }
   if (id === 'assemble') {
-    const clips = project.timeline?.tracks.find((track) => track.type === 'broll')?.items.length
-    return typeof clips === 'number' ? `${clips} clips` : undefined
+    const timeline = project.timeline
+    if (!timeline) return undefined
+    const clips = timeline.tracks.find((track) => track.type === 'broll')?.items.length ?? 0
+    const graphics = timeline.tracks.find((track) => track.type === 'graphics')?.items.length ?? 0
+    const maps = timeline.tracks.find((track) => track.type === 'maps')?.items.length ?? 0
+    return `${clips} clips · ${graphics} graphics · ${maps} maps`
   }
   if (id === 'validate' && typeof data.ok === 'boolean') return data.ok ? 'passed' : 'failed'
   return undefined
