@@ -20,6 +20,9 @@ export interface ProviderDefinition {
   baseEnv: string
   defaultBase: string
   requiresKey: boolean
+  /** AI providers accept a free-text model id through this env name. */
+  modelEnv?: string
+  defaultModel?: string
 }
 
 /**
@@ -37,6 +40,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     baseEnv: 'ANTHROPIC_BASE_URL',
     defaultBase: 'https://api.anthropic.com',
     requiresKey: true,
+    modelEnv: 'ANTHROPIC_MODEL',
+    defaultModel: 'claude-sonnet-4-6',
   },
   {
     id: 'openai',
@@ -46,6 +51,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     baseEnv: 'OPENAI_BASE_URL',
     defaultBase: 'https://api.openai.com/v1',
     requiresKey: true,
+    modelEnv: 'OPENAI_MODEL',
+    defaultModel: 'gpt-4o-mini',
   },
   {
     id: 'gemini',
@@ -55,6 +62,8 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     baseEnv: 'GEMINI_BASE_URL',
     defaultBase: 'https://generativelanguage.googleapis.com',
     requiresKey: true,
+    modelEnv: 'GEMINI_MODEL',
+    defaultModel: 'gemini-2.5-flash',
   },
   {
     id: 'deepgram',
@@ -113,10 +122,15 @@ export const OVERRIDE_HEADER = 'x-ae-keys'
 const MAX_OVERRIDE_BYTES = 8192
 const MAX_VALUE_LENGTH = 2048
 
-const ALLOWED_OVERRIDES = new Set(PROVIDERS.flatMap((provider) => [provider.keyEnv, provider.baseEnv]))
+const ALLOWED_OVERRIDES = new Set(
+  PROVIDERS.flatMap((provider) =>
+    provider.modelEnv ? [provider.keyEnv, provider.baseEnv, provider.modelEnv] : [provider.keyEnv, provider.baseEnv],
+  ),
+)
 
 export type KeySource = 'override' | 'env' | 'none'
 export type BaseSource = 'override' | 'env' | 'default'
+export type ModelSource = 'override' | 'env' | 'default' | 'none'
 
 export interface ProviderConfig {
   definition: ProviderDefinition
@@ -124,6 +138,9 @@ export interface ProviderConfig {
   keySource: KeySource
   baseUrl: string
   baseSource: BaseSource
+  /** Effective model id (override, env, then the code default). */
+  model: string | null
+  modelSource: ModelSource
   /** Non-null when the configured base URL is unusable. */
   configError: string | null
 }
@@ -224,12 +241,25 @@ export function resolveProvider(id: ProviderId, overrides: Record<string, string
 
   const checked = checkBaseUrl(rawBase)
 
+  const overrideModel = definition.modelEnv ? overrides[definition.modelEnv]?.trim() ?? '' : ''
+  const envModel = definition.modelEnv ? process.env[definition.modelEnv]?.trim() ?? '' : ''
+  const model = overrideModel || envModel || definition.defaultModel || null
+  const modelSource: ModelSource = overrideModel
+    ? 'override'
+    : envModel
+      ? 'env'
+      : definition.defaultModel
+        ? 'default'
+        : 'none'
+
   return {
     definition,
     key,
     keySource,
     baseUrl: checked.url ?? definition.defaultBase,
     baseSource,
+    model,
+    modelSource,
     configError: checked.error ?? null,
   }
 }
@@ -243,6 +273,9 @@ export function describeProvider(config: ProviderConfig) {
     kind: definition.kind,
     keyEnv: definition.keyEnv,
     baseEnv: definition.baseEnv,
+    modelEnv: definition.modelEnv,
+    model: config.model,
+    modelSource: config.modelSource,
     defaultBase: definition.defaultBase,
     baseUrl: config.baseUrl,
     baseSource: config.baseSource,

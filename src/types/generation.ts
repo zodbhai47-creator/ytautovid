@@ -31,6 +31,8 @@ export interface CutsData {
   removed: number
   fillerCount: number
   cutAssetId: string
+  /** Voiceover mode uses the full voice track and does not build a cut list. */
+  skipped?: boolean
 }
 
 export interface BeatPlan {

@@ -29,16 +29,7 @@ function requireKey(config: ProviderConfig): string {
 }
 
 export function defaultModel(config: ProviderConfig): string {
-  switch (config.definition.id) {
-    case 'anthropic':
-      return process.env.ANTHROPIC_MODEL?.trim() || 'claude-sonnet-4-6'
-    case 'openai':
-      return process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini'
-    case 'gemini':
-      return process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash'
-    default:
-      return ''
-  }
+  return config.model || config.definition.defaultModel || ''
 }
 
 function textFromParts(value: unknown, key: 'text'): string {

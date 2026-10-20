@@ -1,73 +1,90 @@
-import { useRef, useState } from 'react'
-import { FileAudio, FileVideo, Info, ShieldCheck, X } from 'lucide-react'
+import { useState } from 'react'
+import { Info, ShieldCheck } from 'lucide-react'
 import type { Project } from '@/types/timeline'
 import { Button, Input, Modal, Select } from '@/components/ui'
-import { classifyFiles, createProject, defaultProjectName, IngestError } from '@/lib/ingest'
+import { MediaDropField } from '@/components/project/MediaDropField'
+import { createProject, defaultProjectName, IngestError } from '@/lib/ingest'
 import { BUILT_IN_STYLES } from '@/lib/stylePresets'
-import { formatBytes } from '@/lib/utils'
 
 export interface CreateProjectDialogProps {
-  videos: File[]
+  initialVideos?: File[]
   initialVoice?: File | null
+  initialMode?: Project['mode']
   onClose: () => void
   onCreated: (project: Project) => void
 }
 
-interface FileRowProps {
-  file: File
-  kind: 'video' | 'audio'
-  onRemove?: () => void
-  disabled?: boolean
+const VIDEO_ACCEPT = 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm'
+const AUDIO_ACCEPT = 'audio/mpeg,audio/wav,audio/mp4,audio/ogg,.mp3,.wav,.m4a,.ogg'
+const VIDEO_FORMATS = ['MP4', 'MOV', 'WebM']
+const AUDIO_FORMATS = ['MP3', 'WAV', 'M4A', 'OGG']
+
+function isAllowedVideo(file: File): boolean {
+  return /\.(mp4|mov|webm)$/i.test(file.name) || ['video/mp4', 'video/quicktime', 'video/webm'].includes(file.type)
 }
 
-function FileRow({ file, kind, onRemove, disabled }: FileRowProps) {
-  const Icon = kind === 'video' ? FileVideo : FileAudio
+function isAllowedAudio(file: File): boolean {
   return (
-    <li className="flex items-center gap-3 rounded-lg border border-line/60 bg-void/40 px-2.5 py-2">
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line/70 bg-panel-alt text-content-faint">
-        <Icon aria-hidden className="h-3.5 w-3.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs font-semibold text-content">{file.name}</p>
-        <p className="font-mono text-[10px] text-content-faint">
-          {kind === 'video' ? 'Video' : 'Voiceover'} · {formatBytes(file.size)}
-        </p>
-      </div>
-      {onRemove ? (
-        <button
-          type="button"
-          onClick={onRemove}
-          disabled={disabled}
-          aria-label={`Remove ${file.name}`}
-          className="rounded p-1 text-content-faint transition hover:bg-white/5 hover:text-danger disabled:opacity-40"
-        >
-          <X aria-hidden className="h-3.5 w-3.5" />
-        </button>
-      ) : null}
-    </li>
+    /\.(mp3|wav|m4a|ogg)$/i.test(file.name) ||
+    ['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/ogg'].includes(file.type)
   )
 }
 
-export function CreateProjectDialog({ videos, initialVoice = null, onClose, onCreated }: CreateProjectDialogProps) {
-  const [videoFiles, setVideoFiles] = useState(videos)
-  const [name, setName] = useState(() => defaultProjectName(videos[0] ?? new File([], 'project')))
-  const [mode, setMode] = useState<Project['mode']>('talking-head')
-  const [styleId, setStyleId] = useState('documentary-clean')
+function sameFile(left: File, right: File): boolean {
+  return left.name === right.name && left.size === right.size && left.lastModified === right.lastModified
+}
+
+export function CreateProjectDialog({
+  initialVideos = [],
+  initialVoice = null,
+  initialMode,
+  onClose,
+  onCreated,
+}: CreateProjectDialogProps) {
+  const [videoFiles, setVideoFiles] = useState(initialVideos)
   const [voice, setVoice] = useState<File | null>(initialVoice)
+  const [mode, setMode] = useState<Project['mode']>(
+    initialMode ?? (initialVoice && initialVideos.length === 0 ? 'voiceover' : 'talking-head'),
+  )
+  const [styleId, setStyleId] = useState('documentary-clean')
+  const [name, setName] = useState(() => {
+    const seed = initialVideos[0] ?? initialVoice
+    return seed ? defaultProjectName(seed) : ''
+  })
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const voiceInput = useRef<HTMLInputElement>(null)
 
   const files = voice ? [...videoFiles, voice] : videoFiles
   const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
-  const classified = classifyFiles(files)
+  const needsVideo = mode === 'talking-head'
+  const needsVoice = mode === 'voiceover'
+  const valid = (!needsVideo || videoFiles.length > 0) && (!needsVoice || Boolean(voice))
 
-  const pickVoice = (list: FileList | null) => {
-    const file = list?.[0]
+  const addVideos = (picked: File[]) => {
+    const invalid = picked.filter((file) => !isAllowedVideo(file))
+    const accepted = picked.filter(isAllowedVideo)
+    if (invalid.length > 0) {
+      setError(`Video accepts MP4, MOV or WebM. Not added: ${invalid.map((file) => file.name).join(', ')}`)
+    } else {
+      setError(null)
+    }
+    if (accepted.length > 0) {
+      setVideoFiles((current) => {
+        const next = [...current]
+        for (const file of accepted) {
+          if (!next.some((existing) => sameFile(existing, file))) next.push(file)
+        }
+        return next
+      })
+    }
+  }
+
+  const setVoiceover = (picked: File[]) => {
+    const file = picked[0]
     if (!file) return
-    if (!file.type.startsWith('audio/') && !/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(file.name)) {
-      setError('The voiceover must be an audio file (MP3, WAV, M4A).')
+    if (!isAllowedAudio(file)) {
+      setError(`The voiceover must be MP3, WAV, M4A or OGG. Not added: ${file.name}`)
       return
     }
     setError(null)
@@ -75,6 +92,14 @@ export function CreateProjectDialog({ videos, initialVoice = null, onClose, onCr
   }
 
   const submit = async () => {
+    if (!valid) {
+      setError(
+        needsVoice
+          ? 'Add a voiceover audio file to create this project.'
+          : 'Add at least one video to create a talking-head project.',
+      )
+      return
+    }
     setBusy(true)
     setError(null)
     setProgress('Preparing…')
@@ -96,13 +121,13 @@ export function CreateProjectDialog({ videos, initialVoice = null, onClose, onCr
       open
       onClose={close}
       title="New project"
-      description="Files are stored in this browser. Nothing is uploaded to a server."
+      description="Choose the workflow first. Files are stored in this browser and never uploaded to our server."
       footer={
         <>
           <Button variant="ghost" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit} isLoading={busy} disabled={videoFiles.length === 0 || classified.rejected.length > 0}>
+          <Button onClick={() => void submit()} isLoading={busy} disabled={!valid}>
             {busy ? 'Creating…' : 'Create project'}
           </Button>
         </>
@@ -126,8 +151,8 @@ export function CreateProjectDialog({ videos, initialVoice = null, onClose, onCr
             onChange={(event) => setMode(event.target.value as Project['mode'])}
             disabled={busy}
             options={[
-              { value: 'talking-head', label: 'Talking head' },
-              { value: 'voiceover', label: 'Voiceover + footage' },
+              { value: 'talking-head', label: 'Talking-head · you on camera' },
+              { value: 'voiceover', label: 'Voiceover · stock covers 80%' },
             ]}
           />
           <Select
@@ -142,67 +167,46 @@ export function CreateProjectDialog({ videos, initialVoice = null, onClose, onCr
           />
         </div>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="field-label mb-0">Files</p>
-            <span className="font-mono text-[10px] text-content-faint">
-              {files.length} file{files.length === 1 ? '' : 's'} · {formatBytes(totalBytes)}
-            </span>
-          </div>
-          <ul className="space-y-1.5">
-            {videoFiles.map((file) => (
-              <FileRow
-                key={`${file.name}-${file.size}-${file.lastModified}`}
-                file={file}
-                kind="video"
-                disabled={busy}
-                onRemove={() => setVideoFiles((current) => current.filter((item) => item !== file))}
-              />
-            ))}
-            {voice ? <FileRow file={voice} kind="audio" disabled={busy} onRemove={() => setVoice(null)} /> : null}
-          </ul>
+        <MediaDropField
+          kind="video"
+          label={mode === 'talking-head' ? 'Source video · required' : 'Source video · optional'}
+          description="Drop your camera footage or browse for a file."
+          accept={VIDEO_ACCEPT}
+          formats={VIDEO_FORMATS}
+          files={videoFiles}
+          multiple
+          disabled={busy}
+          onFiles={addVideos}
+          onRemove={(file) => setVideoFiles((current) => current.filter((item) => item !== file))}
+        />
 
-          {videoFiles.length === 0 ? (
-            <p className="mt-2 text-xs text-danger">Add at least one video to create the project.</p>
-          ) : null}
+        <MediaDropField
+          kind="audio"
+          label={mode === 'voiceover' ? 'Voiceover · required' : 'Voiceover · optional'}
+          description="A separate narration track for the edit."
+          accept={AUDIO_ACCEPT}
+          formats={AUDIO_FORMATS}
+          files={voice ? [voice] : []}
+          disabled={busy}
+          onFiles={setVoiceover}
+          onRemove={() => setVoice(null)}
+        />
 
-          {!voice ? (
-            <>
-              <input
-                ref={voiceInput}
-                type="file"
-                accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg"
-                className="sr-only"
-                onChange={(event) => {
-                  pickVoice(event.target.files)
-                  event.target.value = ''
-                }}
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-2"
-                onClick={() => voiceInput.current?.click()}
-                disabled={busy}
-              >
-                <FileAudio aria-hidden className="h-3.5 w-3.5" />
-                Add optional voiceover
-              </Button>
-            </>
-          ) : null}
-        </div>
-
-        {classified.rejected.length > 0 ? (
-          <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-            Unsupported file: {classified.rejected.map((file) => file.name).join(', ')}. Use MP4, MOV or WebM.
+        {!valid ? (
+          <p className="text-xs text-danger">
+            {needsVoice
+              ? 'Voiceover mode needs an audio file. No video is required.'
+              : 'Talking-head mode needs at least one video. A voiceover is optional.'}
           </p>
         ) : null}
 
         <div className="flex items-start gap-2 rounded-lg border border-line/60 bg-void/30 px-3 py-2.5 text-[11px] leading-relaxed text-content-faint">
           <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <p>
-            Ingest reads duration, resolution and a thumbnail locally. The first video becomes the primary
-            source; the voiceover is kept as a separate track.
+            {mode === 'voiceover'
+              ? 'The voiceover sets the timeline duration and the cut list is skipped. Stock footage covers about 80% of the runtime.'
+              : 'Your camera audio is transcribed and cut, with B-roll used as cutaways so you stay on camera between them.'}{' '}
+            {files.length > 0 ? `${files.length} file${files.length === 1 ? '' : 's'} · ${formatSize(totalBytes)}.` : ''}
           </p>
         </div>
 
@@ -221,4 +225,10 @@ export function CreateProjectDialog({ videos, initialVoice = null, onClose, onCr
       </div>
     </Modal>
   )
+}
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024 ** 2) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
 }

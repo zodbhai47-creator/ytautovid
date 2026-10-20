@@ -207,11 +207,11 @@ export function CascadePanel({ models, modelErrors, modelsLoading }: CascadePane
                     className="font-mono text-xs"
                     containerClassName="col-span-2 min-w-0 sm:col-span-1 sm:flex-1"
                     hint={
-                      entry.model && !known
-                        ? 'Custom id — not in the fetched list'
-                        : error
-                          ? error
-                          : undefined
+                      error
+                        ? error
+                        : entry.model && !known
+                          ? 'Custom id — sent exactly as typed'
+                          : 'Free text. Pick a suggestion or type any model id.'
                     }
                   />
                   <datalist id={listId}>

@@ -1,17 +1,25 @@
 import { useState, type DragEvent } from 'react'
-import { FileVideo, ShieldCheck, Sparkles, UploadCloud } from 'lucide-react'
+import { FileAudio, FileVideo, Loader2, ShieldCheck, Sparkles, UploadCloud } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
 export interface DropZoneProps {
   onFiles: (files: File[]) => void
-  onBrowse: () => void
+  onBrowseVideo: () => void
+  onBrowseVoiceover: () => void
   disabled?: boolean
+  busyLabel?: string | null
 }
 
-const formats = ['MP4', 'MOV', 'WebM']
+const formats = ['MP4', 'MOV', 'WebM', 'MP3', 'WAV', 'M4A', 'OGG']
 
-export function DropZone({ onFiles, onBrowse, disabled = false }: DropZoneProps) {
+export function DropZone({
+  onFiles,
+  onBrowseVideo,
+  onBrowseVoiceover,
+  disabled = false,
+  busyLabel = null,
+}: DropZoneProps) {
   const [dragging, setDragging] = useState(false)
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -32,6 +40,7 @@ export function DropZone({ onFiles, onBrowse, disabled = false }: DropZoneProps)
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
       aria-disabled={disabled || undefined}
+      aria-busy={busyLabel ? true : undefined}
       className={cn(
         'relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-2xl border border-dashed p-6 transition duration-200 sm:p-8',
         dragging
@@ -55,16 +64,21 @@ export function DropZone({ onFiles, onBrowse, disabled = false }: DropZoneProps)
               : 'border-accent/30 bg-accent/10 text-accent-soft',
           )}
         >
-          <UploadCloud aria-hidden className="h-6 w-6" />
+          {busyLabel ? (
+            <Loader2 aria-hidden className="h-6 w-6 animate-spin" />
+          ) : (
+            <UploadCloud aria-hidden className="h-6 w-6" />
+          )}
         </span>
 
         <div className="min-w-0 flex-1">
           <p className="eyebrow">New project</p>
           <h2 className="mt-1.5 text-xl font-extrabold tracking-tight text-white">
-            {dragging ? 'Drop it — we have it' : 'Drop your footage here'}
+            {busyLabel ? busyLabel : dragging ? 'Drop it — we have it' : 'Drop footage or a voiceover'}
           </h2>
           <p className="mt-1.5 max-w-md text-sm leading-relaxed text-content-muted">
-            A raw video is all you need. Pick a style and mode next, then add an optional voiceover.
+            Video opens the talking-head flow. Audio on its own creates a voiceover project with
+            stock visuals. You can add both together.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -76,15 +90,19 @@ export function DropZone({ onFiles, onBrowse, disabled = false }: DropZoneProps)
                 {format}
               </span>
             ))}
-            <span className="text-[11px] text-content-faint">up to 4 GB</span>
+            <span className="text-[11px] text-content-faint">up to 4 GB each</span>
           </div>
         </div>
       </div>
 
       <div className="relative mt-6 flex flex-wrap items-center gap-2.5">
-        <Button onClick={onBrowse} disabled={disabled}>
+        <Button onClick={onBrowseVideo} disabled={disabled}>
           <FileVideo aria-hidden className="h-4 w-4" />
           Browse video
+        </Button>
+        <Button variant="secondary" onClick={onBrowseVoiceover} disabled={disabled}>
+          <FileAudio aria-hidden className="h-4 w-4" />
+          Browse voiceover
         </Button>
         <span className="ml-1 inline-flex items-center gap-1.5 text-[11px] text-content-faint">
           <Sparkles aria-hidden className="h-3.5 w-3.5 text-accent-soft" />

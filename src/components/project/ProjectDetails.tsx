@@ -2,6 +2,7 @@ import { Captions, Settings2, Sparkles } from 'lucide-react'
 import type { Project } from '@/types/timeline'
 import type { StoredAsset } from '@/lib/db'
 import { Card, CardBody, CardHeader, EmptyState } from '@/components/ui'
+import { readIngest } from '@/lib/ingest'
 import { styleSummary } from '@/lib/stylePresets'
 import { readDirector, readTranscript } from '@/lib/pipeline/read'
 import { formatTime } from '@/lib/utils'
@@ -13,11 +14,7 @@ export interface ProjectDetailsProps {
 
 export function ProjectDetails({ project, assets }: ProjectDetailsProps) {
   const style = styleSummary(project.styleId)
-  const videos = assets.filter((asset) => asset.kind === 'video')
-  const duration = (videos.length > 0 ? videos : assets).reduce(
-    (total, asset) => total + (asset.duration ?? 0),
-    0,
-  )
+  const duration = readIngest(project)?.duration ?? 0
   const transcript = readTranscript(project)
   const director = readDirector(project)
   const words = project.timeline?.words ?? transcript?.words ?? []

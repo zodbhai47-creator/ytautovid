@@ -85,6 +85,31 @@ function mapWords(words: Word[], segments: CutSegment[]): Word[] {
   return mapped.sort((left, right) => left.start - right.start)
 }
 
+/**
+ * Voiceover mode deliberately keeps the full voice track: the narration is the
+ * timing master, so no filler/silence edit list is built. The passthrough step
+ * still records the same cut data shape so preview and assembly stay simple.
+ */
+export function passthroughCuts(
+  project: Project,
+  transcript: TranscriptData,
+  audio: AudioData,
+): { project: Project; data: CutsData } {
+  return {
+    project: { ...project, updatedAt: Date.now() },
+    data: {
+      segments: [{ start: 0, end: audio.duration }],
+      words: transcript.words,
+      duration: audio.duration,
+      originalDuration: audio.duration,
+      removed: 0,
+      fillerCount: 0,
+      cutAssetId: audio.assetId,
+      skipped: true,
+    },
+  }
+}
+
 /** Builds the silence/filler cut list and stores the tightened voice track. */
 export async function buildCuts(
   project: Project,

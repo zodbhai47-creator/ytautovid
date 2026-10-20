@@ -149,7 +149,12 @@ export async function runCascade(
       continue
     }
 
-    const model = entry.model || defaultModel(config)
+    // A model saved on the provider card is deliberate: it wins over every
+    // cascade entry for that provider. An empty cascade entry uses the provider
+    // default instead.
+    const providerModel =
+      config.modelSource === 'override' || config.modelSource === 'env' ? config.model : null
+    const model = providerModel || entry.model || defaultModel(config)
     if (!model) {
       const error = `${config.definition.label} needs a model id in Settings.`
       attempts.push({ provider: entry.providerId, model: '', ok: false, error })

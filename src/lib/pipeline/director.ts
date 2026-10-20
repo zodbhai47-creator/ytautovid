@@ -33,13 +33,19 @@ function formatTranscript(words: Word[]): string {
 }
 
 function buildPrompt(project: Project, cuts: CutsData, style: StyleConfig): string {
-  return `Direct the edit for this ${project.mode === 'voiceover' ? 'voiceover + footage' : 'talking-head'} video.
+  const density = project.mode === 'voiceover' ? 0.8 : style.pacing.brollDensity
+  const workflow =
+    project.mode === 'voiceover'
+      ? 'voiceover + stock footage (the narrator is heard, stock covers about 80% of the runtime)'
+      : 'talking-head video (the speaker stays on camera between B-roll cutaways)'
+
+  return `Direct the edit for this ${workflow}.
 
 Timeline duration: ${cuts.duration.toFixed(2)}s
 Aspect: ${style.aspect}
 Style: ${style.name}
 Target beat length: about ${style.pacing.avgBeat}s (video-first pacing, no beat longer than ${Math.ceil(style.pacing.avgBeat * 2)}s)
-Footage density: ${Math.round(style.pacing.brollDensity * 100)}% of the runtime should be covered by stock footage.
+Footage density: ${Math.round(density * 100)}% of the runtime should be covered by stock footage.
 
 Transcript with timeline timestamps:
 ${formatTranscript(cuts.words)}

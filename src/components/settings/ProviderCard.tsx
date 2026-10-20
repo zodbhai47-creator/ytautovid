@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Button, Input } from '@/components/ui'
+import { ModelField } from '@/components/settings/ModelField'
 import { clearOverride, setOverride, useOverrides } from '@/lib/keys'
 import { testProvider, type ProviderStatus, type TestResult } from '@/lib/providers'
 import { cn } from '@/lib/utils'
@@ -35,31 +36,40 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
   const overrides = useOverrides()
   const savedKey = overrides[provider.keyEnv] ?? ''
   const savedBase = overrides[provider.baseEnv] ?? ''
+  const savedModel = provider.modelEnv ? overrides[provider.modelEnv] ?? '' : ''
 
   const [keyDraft, setKeyDraft] = useState(savedKey)
   const [baseDraft, setBaseDraft] = useState(savedBase)
+  const [modelDraft, setModelDraft] = useState(savedModel)
   const [showKey, setShowKey] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<TestResult | null>(null)
 
   // Keep drafts in step when the saved values change elsewhere (save, clear, another tab).
-  const [synced, setSynced] = useState({ key: savedKey, base: savedBase })
-  if (synced.key !== savedKey || synced.base !== savedBase) {
-    setSynced({ key: savedKey, base: savedBase })
+  const [synced, setSynced] = useState({ key: savedKey, base: savedBase, model: savedModel })
+  if (synced.key !== savedKey || synced.base !== savedBase || synced.model !== savedModel) {
+    setSynced({ key: savedKey, base: savedBase, model: savedModel })
     setKeyDraft(savedKey)
     setBaseDraft(savedBase)
+    setModelDraft(savedModel)
   }
 
   const envConfigured = status?.keySource === 'env'
   const requiresKey = status?.requiresKey ?? true
   const hasKey = Boolean(savedKey) || envConfigured || !requiresKey
   const effectiveBase = savedBase || status?.baseUrl || provider.defaultBase
-  const dirty = keyDraft.trim() !== savedKey || baseDraft.trim() !== savedBase
+  const dirty =
+    keyDraft.trim() !== savedKey ||
+    baseDraft.trim() !== savedBase ||
+    modelDraft.trim() !== savedModel
 
   const persist = () => {
     if (keyDraft.trim() !== savedKey) setOverride(provider.keyEnv, keyDraft)
     if (baseDraft.trim() !== savedBase) setOverride(provider.baseEnv, baseDraft)
+    if (provider.modelEnv && modelDraft.trim() !== savedModel) {
+      setOverride(provider.modelEnv, modelDraft)
+    }
   }
 
   const handleSave = () => {
@@ -70,6 +80,7 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
   const handleClear = () => {
     clearOverride(provider.keyEnv)
     clearOverride(provider.baseEnv)
+    if (provider.modelEnv) clearOverride(provider.modelEnv)
     setResult(null)
   }
 
@@ -199,6 +210,18 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
             </div>
           ) : null}
         </div>
+
+        {provider.modelEnv ? (
+          <ModelField
+            provider={provider}
+            value={modelDraft}
+            saved={savedModel}
+            effective={status?.model ?? provider.defaultModel}
+            hasKey={hasKey}
+            apiUnavailable={apiUnavailable}
+            onChange={setModelDraft}
+          />
+        ) : null}
       </div>
 
       {result && !result.ok ? (
@@ -245,7 +268,7 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
             size="sm"
             variant="ghost"
             onClick={handleClear}
-            disabled={!savedKey && !savedBase}
+            disabled={!savedKey && !savedBase && !savedModel}
             title="Remove browser overrides and fall back to the server"
           >
             Clear

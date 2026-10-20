@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   ArrowRight,
   ArrowUpRight,
+  FileAudio,
+  FileVideo,
   Film,
   FolderKanban,
   FolderPlus,
@@ -16,51 +18,31 @@ import { DropZone } from '@/components/dashboard/DropZone'
 import { PipelineCard } from '@/components/dashboard/PipelineCard'
 import { CreateProjectDialog } from '@/components/project/CreateProjectDialog'
 import { ProjectCard } from '@/components/project/ProjectCard'
-import { classifyFiles } from '@/lib/ingest'
 import { deleteProject, storageErrorMessage } from '@/lib/db'
 import { useProjects, useStorageEstimate } from '@/hooks/useProjects'
+import { useCreateProjectFlow, AUDIO_ACCEPT, VIDEO_ACCEPT } from '@/hooks/useCreateProjectFlow'
 import { BUILT_IN_STYLES } from '@/lib/stylePresets'
 import { formatBytes } from '@/lib/utils'
 
-interface PendingUpload {
-  videos: File[]
-  voice: File | null
-}
-
 export function DashboardPage() {
-  const navigate = useNavigate()
   const toast = useToast()
   const { projects, error, refresh } = useProjects()
   const storage = useStorageEstimate()
-  const [pending, setPending] = useState<PendingUpload | null>(null)
+  const {
+    seed,
+    creating,
+    creatingLabel,
+    videoInput,
+    voiceInput,
+    openCreate,
+    browseVideos,
+    browseVoiceover,
+    acceptDrop,
+    closeCreate,
+    handleCreated,
+  } = useCreateProjectFlow()
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const videoInput = useRef<HTMLInputElement>(null)
-
-  const acceptFiles = (incoming: FileList | File[] | null) => {
-    if (!incoming) return
-    const files = Array.from(incoming)
-    if (files.length === 0) return
-    const { videos, audios, rejected } = classifyFiles(files)
-
-    if (rejected.length > 0) {
-      toast({
-        title: `${rejected.length} file${rejected.length === 1 ? '' : 's'} skipped`,
-        description: rejected.map((file) => file.name).join(', '),
-        variant: 'warning',
-      })
-    }
-    if (videos.length === 0) {
-      toast({
-        title: 'Choose a video first',
-        description: 'MP4, MOV or WebM is the primary source. The voiceover can be added in the next step.',
-        variant: 'info',
-      })
-      return
-    }
-
-    setPending({ videos, voice: audios[0] ?? null })
-  }
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
@@ -129,14 +111,20 @@ export function DashboardPage() {
             all editable.
           </p>
         </div>
-        <Button onClick={() => videoInput.current?.click()}>
+        <Button onClick={openCreate} disabled={creating}>
           <Plus aria-hidden className="h-4 w-4" />
           New project
         </Button>
       </div>
 
       <div className="mt-8 grid gap-5 xl:grid-cols-[1.55fr_1fr]">
-        <DropZone onFiles={acceptFiles} onBrowse={() => videoInput.current?.click()} />
+        <DropZone
+          onFiles={acceptDrop}
+          onBrowseVideo={() => videoInput.current?.click()}
+          onBrowseVoiceover={() => voiceInput.current?.click()}
+          disabled={creating}
+          busyLabel={creatingLabel}
+        />
         <PipelineCard />
       </div>
 
@@ -202,12 +190,27 @@ export function DashboardPage() {
           <EmptyState
             icon={FolderPlus}
             title="No projects yet"
-            description="Your first project starts with a video. The transcript, edit plan and timeline will live here."
+            description="Start with camera footage or a voiceover. Both become a transcript, edit plan and editable timeline."
             action={
-              <Button size="sm" onClick={() => videoInput.current?.click()}>
-                Start a project
-                <ArrowRight aria-hidden className="h-3.5 w-3.5" />
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Button size="sm" onClick={() => videoInput.current?.click()} disabled={creating}>
+                  <FileVideo aria-hidden className="h-3.5 w-3.5" />
+                  Browse video
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => voiceInput.current?.click()}
+                  disabled={creating}
+                >
+                  <FileAudio aria-hidden className="h-3.5 w-3.5" />
+                  Browse voiceover
+                </Button>
+                <Button size="sm" variant="ghost" onClick={openCreate} disabled={creating}>
+                  Start a project
+                  <ArrowRight aria-hidden className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             }
           />
         )}
@@ -216,29 +219,34 @@ export function DashboardPage() {
       <input
         ref={videoInput}
         type="file"
-        accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+        accept={VIDEO_ACCEPT}
+        multiple
         className="sr-only"
-        aria-label="Choose a raw video"
+        aria-label="Browse video"
         onChange={(event) => {
-          acceptFiles(event.target.files)
+          browseVideos(event.target.files)
+          event.target.value = ''
+        }}
+      />
+      <input
+        ref={voiceInput}
+        type="file"
+        accept={AUDIO_ACCEPT}
+        className="sr-only"
+        aria-label="Browse voiceover"
+        onChange={(event) => {
+          browseVoiceover(event.target.files)
           event.target.value = ''
         }}
       />
 
-      {pending ? (
+      {seed ? (
         <CreateProjectDialog
-          videos={pending.videos}
-          initialVoice={pending.voice}
-          onClose={() => setPending(null)}
-          onCreated={(project) => {
-            setPending(null)
-            navigate(`/project/${project.id}`)
-            toast({
-              title: 'Project created',
-              description: `${project.name} is ready for the next step.`,
-              variant: 'success',
-            })
-          }}
+          initialVideos={seed.videos}
+          initialVoice={seed.voice}
+          initialMode={seed.mode}
+          onClose={closeCreate}
+          onCreated={handleCreated}
         />
       ) : null}
 

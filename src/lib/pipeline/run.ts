@@ -4,7 +4,7 @@ import { deleteAsset, listAssets, saveProject, type StoredAsset } from '@/lib/db
 import { styleConfig } from '@/lib/styleConfig'
 import { extractSpeech } from '@/lib/pipeline/audio'
 import { transcribe } from '@/lib/pipeline/transcribe'
-import { buildCuts } from '@/lib/pipeline/cuts'
+import { buildCuts, passthroughCuts } from '@/lib/pipeline/cuts'
 import { directPlan } from '@/lib/pipeline/director'
 import { searchPlan } from '@/lib/pipeline/search'
 import { verifyPlan } from '@/lib/pipeline/verify'
@@ -88,7 +88,14 @@ export async function runGeneration(
     }
 
     let cuts = readCuts(project)
-    if (!cuts || !assets.some((asset) => asset.id === cuts?.cutAssetId)) {
+    const voiceoverPassthrough = project.mode === 'voiceover' && (!cuts || !cuts.skipped)
+    if (voiceoverPassthrough) {
+      await start('cuts')
+      options.onProgress('Voiceover mode · keeping the full voice track')
+      const result = passthroughCuts(project, transcript, audio)
+      await commit('cuts', result)
+      cuts = result.data
+    } else if (!cuts || !assets.some((asset) => asset.id === cuts?.cutAssetId)) {
       await start('cuts')
       const result = await buildCuts(project, assets, transcript, audio, style, options.onProgress)
       await commit('cuts', result)

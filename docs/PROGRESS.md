@@ -302,10 +302,46 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
 - **File-size rule:** every `.ts`/`.tsx` in `src/` and `api/` is under 300 lines (largest:
   `src/pages/LibraryPage.tsx` at 289; all new Phase 4 files are smaller).
 
+## Creation, model-id and source patch
+
+- **New project is a modal first.** The dashboard button no longer opens a file picker. The modal
+  has the name, talking-head/voiceover mode, style, a video drop/browse zone and a separate
+  voiceover zone, each with its own accept filter. Video is required only for talking-head;
+  voiceover requires audio and accepts no video at all.
+- **Audio-only creation works end to end.** Dropping only audio on the dashboard auto-creates a
+  voiceover project. The voiceover sets the timeline duration, source probing skips video, the
+  audio is stored as its own asset, and the cut-list step is a recorded passthrough so the full
+  narration remains the timing master. A video plus optional voiceover still uses the video
+  runtime, and talking-head B-roll remains cutaways.
+- **Free-text model ids everywhere.** Anthropic, OpenAI-compatible and Gemini cards now expose a
+  Model ID input below Base URL, saved in `localStorage` under the existing allowlist
+  (`ANTHROPIC_MODEL`, `OPENAI_MODEL`, `GEMINI_MODEL`). There is no validation or dropdown and the
+  text is sent verbatim. **List models** calls `/api/models` and renders clickable suggestion
+  chips; any custom id can still be typed. Provider-level ids take priority over cascade entries
+  for that provider, while blank entries use the provider default. The cascade editor remains
+  free-text on every row.
+- **Footage source access is explicit.** Pexels/Pixabay show **Needs key** until configured;
+  Flickr shows **Optional**; NASA, Wikimedia Commons, Internet Archive, Library of Congress and
+  Openverse show green **Keyless · Auto-active** and have no key field.
+
+### Verification evidence (patch)
+
+- **Browser flow (Vite dev, CDP):** + New project opened the modal without a picker; both file
+  inputs advertised the exact accepts (`.mp4/.mov/.webm` and `.mp3/.wav/.m4a/.ogg`); Create was
+  disabled until a voiceover was added in voiceover mode; the resulting project had one audio
+  asset, a 1 s ingest duration and the cut step labelled skipped. Dropping only a WAV on the
+  dashboard created a second voiceover project automatically.
+- **Model UI:** all three provider cards rendered a free-text model input with the requested
+  examples, **List models**, and no dropdown. Saving `deepseek-v4.1-custom` wrote exactly
+  `{"OPENAI_MODEL":"deepseek-v4.1-custom"}` to local storage.
+- **Sources UI:** the rendered tab showed two **Needs key**, one **Optional** and five green
+  **Keyless · Auto-active** rows with zero inputs.
+- **Build/lint:** `npm run build` passes; oxlint reports only the pre-existing warnings.
+
 ## Next — Phase 5
 
-- Awaiting sign-off before the next build-guide phase. Manual editing, the shared canvas
-  renderer, export and the remaining timeline tracks are still ahead.
+- Manual editing and export remain ahead; the shared canvas renderer is the next build-guide
+  phase.
 - Promote the throwaway auth/provider/API/browser harnesses into a committed `npm run test:api`
   plus a browser smoke test (needs a bundled TS test entry; see Known issues).
 

@@ -9,6 +9,9 @@ export interface ProviderMeta {
   tone: string
   keyEnv: string
   baseEnv: string
+  modelEnv?: string
+  modelPlaceholder?: string
+  defaultModel?: string
   defaultBase: string
   docsUrl: string
   docsLabel: string
@@ -30,6 +33,9 @@ export const providers: ProviderMeta[] = [
     tone: 'from-orange-500/30 to-amber-700/20 text-orange-200',
     keyEnv: 'ANTHROPIC_API_KEY',
     baseEnv: 'ANTHROPIC_BASE_URL',
+    modelEnv: 'ANTHROPIC_MODEL',
+    modelPlaceholder: 'claude-opus-5.5',
+    defaultModel: 'claude-sonnet-4-6',
     defaultBase: 'https://api.anthropic.com',
     docsUrl: 'https://docs.anthropic.com/en/api/getting-started',
     docsLabel: 'Anthropic API docs',
@@ -44,6 +50,9 @@ export const providers: ProviderMeta[] = [
     tone: 'from-emerald-500/30 to-teal-700/20 text-emerald-200',
     keyEnv: 'OPENAI_API_KEY',
     baseEnv: 'OPENAI_BASE_URL',
+    modelEnv: 'OPENAI_MODEL',
+    modelPlaceholder: 'deepseek-v4.1',
+    defaultModel: 'gpt-4o-mini',
     defaultBase: 'https://api.openai.com/v1',
     docsUrl: 'https://platform.openai.com/api-keys',
     docsLabel: 'OpenAI API keys',
@@ -58,6 +67,9 @@ export const providers: ProviderMeta[] = [
     tone: 'from-sky-500/30 to-blue-700/20 text-sky-200',
     keyEnv: 'GEMINI_API_KEY',
     baseEnv: 'GEMINI_BASE_URL',
+    modelEnv: 'GEMINI_MODEL',
+    modelPlaceholder: 'gemini-2.5-pro',
+    defaultModel: 'gemini-2.5-flash',
     defaultBase: 'https://generativelanguage.googleapis.com',
     docsUrl: 'https://aistudio.google.com/app/apikey',
     docsLabel: 'Google AI Studio keys',
@@ -161,16 +173,17 @@ export const DEFAULT_VISION: VisionChoice = { ...FALLBACK_VISION }
 export interface SourceMeta {
   name: string
   license: string
+  access: 'key' | 'optional' | 'keyless'
   providerId?: ProviderId
 }
 
 export const sources: SourceMeta[] = [
-  { name: 'Pexels', license: 'Pexels License', providerId: 'pexels' },
-  { name: 'Pixabay', license: 'Pixabay License', providerId: 'pixabay' },
-  { name: 'Wikimedia', license: 'PD · CC0 · CC BY' },
-  { name: 'NASA', license: 'Public domain', providerId: 'nasa' },
-  { name: 'Internet Archive', license: 'PD · Prelinger' },
-  { name: 'Library of Congress', license: 'No known restrictions' },
-  { name: 'Openverse', license: 'CC0 · PDM · CC BY' },
-  { name: 'Flickr Commons', license: 'No known copyright', providerId: 'flickr' },
+  { name: 'Pexels', license: 'Pexels License', access: 'key', providerId: 'pexels' },
+  { name: 'Pixabay', license: 'Pixabay License', access: 'key', providerId: 'pixabay' },
+  { name: 'Flickr Commons', license: 'No known copyright', access: 'optional', providerId: 'flickr' },
+  { name: 'NASA', license: 'Public domain', access: 'keyless', providerId: 'nasa' },
+  { name: 'Wikimedia Commons', license: 'PD · CC0 · CC BY', access: 'keyless' },
+  { name: 'Internet Archive', license: 'PD · Prelinger', access: 'keyless' },
+  { name: 'Library of Congress', license: 'No known restrictions', access: 'keyless' },
+  { name: 'Openverse', license: 'CC0 · PDM · CC BY', access: 'keyless' },
 ]

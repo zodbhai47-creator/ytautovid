@@ -224,7 +224,7 @@ export function ProjectPage() {
       <input
         ref={audioInput}
         type="file"
-        accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg"
+        accept="audio/mpeg,audio/wav,audio/mp4,audio/ogg,.mp3,.wav,.m4a,.ogg"
         multiple
         className="sr-only"
         aria-label="Add audio"

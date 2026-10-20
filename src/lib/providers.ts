@@ -18,6 +18,9 @@ export interface ProviderStatus {
   kind: ProviderKind
   keyEnv: string
   baseEnv: string
+  modelEnv?: string
+  model?: string | null
+  modelSource?: 'override' | 'env' | 'default' | 'none'
   defaultBase: string
   baseUrl: string
   baseSource: 'override' | 'env' | 'default'

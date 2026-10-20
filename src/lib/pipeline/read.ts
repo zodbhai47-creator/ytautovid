@@ -56,6 +56,7 @@ export function readCuts(project: Project): CutsData | null {
     removed: typeof data.removed === 'number' ? data.removed : 0,
     fillerCount: typeof data.fillerCount === 'number' ? data.fillerCount : 0,
     cutAssetId: data.cutAssetId,
+    skipped: data.skipped === true,
   }
 }
 

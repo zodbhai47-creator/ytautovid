@@ -32,6 +32,7 @@ function stepMeta(project: Project, id: PipelineStep): string | undefined {
   }
   if (id === 'cuts') {
     const cuts = readCuts(project)
+    if (cuts?.skipped) return 'skipped · full voice track'
     const removed = cuts ? (cuts.removed >= 1 ? String(Math.round(cuts.removed)) : cuts.removed.toFixed(1)) : '0'
     return cuts ? `${cuts.segments.length} spans · −${removed}s` : undefined
   }
@@ -70,11 +71,16 @@ export function ProjectPipeline({ project, generating = false, progress, onRetry
     return {
       id: step.id,
       label: step.label,
-      description: step.description,
+      description:
+        step.id === 'cuts' && project.mode === 'voiceover'
+          ? 'Skipped in voiceover mode; the full voice track is the timing master.'
+          : step.description,
       status: state.status,
       meta:
         step.id === 'ingest' && state.status === 'done' && summary
-          ? `${summary.fileCount} file${summary.fileCount === 1 ? '' : 's'} · ${summary.width}×${summary.height}`
+          ? `${summary.fileCount} file${summary.fileCount === 1 ? '' : 's'} · ${
+              summary.width > 0 ? `${summary.width}×${summary.height}` : `${Math.round(summary.duration)}s audio`
+            }`
           : stepMeta(project, step.id),
     }
   })
