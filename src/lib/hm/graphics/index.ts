@@ -120,7 +120,7 @@ export function drawGraphicItem(
     box,
     props: item.props,
     local,
-    theme: themeFor(item.props),
+    theme: themeFor(item.props, item.background ?? 'filled', item.backgroundOpacity ?? 1),
     reveal: enter,
   })
   ctx.restore()

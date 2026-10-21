@@ -114,6 +114,7 @@ export const providers: ProviderMeta[] = [
     docsUrl: 'https://pixabay.com/api/docs/',
     docsLabel: 'Pixabay API docs',
     keyPlaceholder: 'Paste a Pixabay key',
+    note: 'Pixabay media streams directly from cdn.pixabay.com; no proxy redirect is used.',
   },
   {
     id: 'flickr',
@@ -136,11 +137,11 @@ export const providers: ProviderMeta[] = [
     tone: 'from-slate-500/30 to-indigo-700/20 text-indigo-200',
     keyEnv: 'NASA_API_KEY',
     baseEnv: 'NASA_BASE_URL',
-    defaultBase: 'https://api.nasa.gov',
-    docsUrl: 'https://api.nasa.gov/',
-    docsLabel: 'Get a NASA key',
-    keyPlaceholder: 'Optional — DEMO_KEY works',
-    note: 'Without a key the shared DEMO_KEY is used, with tight hourly limits.',
+    defaultBase: 'https://images-api.nasa.gov',
+    docsUrl: 'https://images.nasa.gov/',
+    docsLabel: 'NASA Image Library',
+    keyPlaceholder: 'Optional - keyless works',
+    note: 'The NASA Image and Video Library works without a key; a key is optional.',
   },
 ]
 
@@ -181,7 +182,7 @@ export const sources: SourceMeta[] = [
   { name: 'Pexels', license: 'Pexels License', access: 'key', providerId: 'pexels' },
   { name: 'Pixabay', license: 'Pixabay License', access: 'key', providerId: 'pixabay' },
   { name: 'Flickr Commons', license: 'No known copyright', access: 'optional', providerId: 'flickr' },
-  { name: 'NASA', license: 'Public domain', access: 'keyless', providerId: 'nasa' },
+  { name: 'NASA', license: 'Public domain', access: 'optional', providerId: 'nasa' },
   { name: 'Wikimedia Commons', license: 'PD · CC0 · CC BY', access: 'keyless' },
   { name: 'Internet Archive', license: 'PD · Prelinger', access: 'keyless' },
   { name: 'Library of Congress', license: 'No known restrictions', access: 'keyless' },

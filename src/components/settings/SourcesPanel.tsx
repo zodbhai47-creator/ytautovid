@@ -59,9 +59,10 @@ export function SourcesPanel({ byId }: SourcesPanelProps) {
       <div className="rounded-xl border border-line/70 bg-panel/40 p-4">
         <p className="text-xs font-bold text-white">How source access works</p>
         <p className="mt-1 text-[11px] leading-relaxed text-content-muted">
-          Pexels and Pixabay need a key. Flickr accepts an optional key for higher limits.
-          NASA, Wikimedia Commons, Internet Archive, Library of Congress and Openverse are
-          keyless and active automatically — there is no key field for them.
+          Pexels and Pixabay need a key. NASA and Flickr accept optional keys. Wikimedia Commons,
+          Internet Archive, Library of Congress and Openverse are keyless and active automatically —
+          there is no key field for them. Pixabay media streams directly from its CDN as soon as a
+          key is saved; there is no proxy redirect.
         </p>
       </div>
 

@@ -99,7 +99,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     keyEnv: 'FLICKR_API_KEY',
     baseEnv: 'FLICKR_BASE_URL',
     defaultBase: 'https://api.flickr.com/services/rest',
-    requiresKey: true,
+    requiresKey: false,
   },
   {
     id: 'nasa',
@@ -107,7 +107,7 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
     kind: 'media',
     keyEnv: 'NASA_API_KEY',
     baseEnv: 'NASA_BASE_URL',
-    defaultBase: 'https://api.nasa.gov',
+    defaultBase: 'https://images-api.nasa.gov',
     requiresKey: false,
   },
 ]
@@ -199,6 +199,37 @@ interface BaseCheck {
   error?: string
 }
 
+function isPrivateHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (
+    host === 'localhost' ||
+    host === 'localhost.localdomain' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true
+  }
+  if (host === '::' || host === '::1' || host === '0:0:0:0:0:0:0:1') return true
+  if (host.startsWith('::ffff:')) return isPrivateHost(host.slice(7))
+  if (/^(fc|fd|fe80):/i.test(host)) return true
+
+  const parts = host.split('.')
+  if (parts.length !== 4 || parts.some((part) => !/^\d+$/.test(part))) return false
+  const octets = parts.map(Number)
+  if (octets.some((octet) => octet < 0 || octet > 255)) return true
+  const [a = 0, b = 0] = octets
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  )
+}
+
 export function checkBaseUrl(value: string): BaseCheck {
   let parsed: URL
   try {
@@ -221,6 +252,9 @@ export function checkBaseUrl(value: string): BaseCheck {
         ? 'Base URL must use https (or http when AE_ALLOW_HTTP_BASE_URLS=1).'
         : 'Base URL must use https.',
     }
+  }
+  if (isPrivateHost(parsed.hostname)) {
+    return { error: 'Base URL must be a public hostname, not localhost or a private network address.' }
   }
 
   return { url: parsed.toString().replace(/\/+$/, '') }
@@ -281,6 +315,7 @@ export function describeProvider(config: ProviderConfig) {
     baseSource: config.baseSource,
     keySource: config.keySource,
     requiresKey: definition.requiresKey,
-    configured: config.key !== null || !definition.requiresKey,
+    configured: config.configError === null && (config.key !== null || !definition.requiresKey),
+    configError: config.configError ?? undefined,
   }
 }

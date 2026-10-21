@@ -136,6 +136,9 @@ export interface VideoItem extends BaseItem {
   transitionOut?: Transition
   kenBurns?: { from: Rect; to: Rect } // for still images
   beatId?: string // links back to Edit Plan beat (for "re-pick")
+  /** Vision confidence. Low means no candidate reached 0.75 and this is the best fallback. */
+  confidence?: 'high' | 'low'
+  verifyScore?: number
 }
 
 export interface Rect {
@@ -175,6 +178,9 @@ export interface GraphicItem extends BaseItem {
   box: Rect // position/size on canvas, draggable in editor
   animIn: 'fade' | 'slide-up' | 'slide-left' | 'wipe' | 'type' | 'none'
   animOut: 'fade' | 'slide-down' | 'wipe' | 'none'
+  /** Editable background plate. Defaults to filled for legacy projects. */
+  background?: 'filled' | 'transparent' | 'none'
+  backgroundOpacity?: number
 }
 
 export type GraphicTemplate =

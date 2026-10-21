@@ -14,6 +14,27 @@ interface Task {
   run: () => Promise<SourceResult>
 }
 
+/** Every provider gets its own hard 8s budget, even if it runs several queries. */
+const SOURCE_TIMEOUT_MS = 8_000
+
+function withTimeout<T>(promise: Promise<T>, id: FootageSource): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${id} timed out after ${SOURCE_TIMEOUT_MS / 1000}s.`))
+    }, SOURCE_TIMEOUT_MS)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
+
 function dedupe(candidates: FootageCandidate[]): FootageCandidate[] {
   const seen = new Set<string>()
   return candidates.filter((candidate) => {
@@ -24,10 +45,9 @@ function dedupe(candidates: FootageCandidate[]): FootageCandidate[] {
   })
 }
 
-function sourceOrder(candidate: FootageCandidate): number {
-  return ['pexels', 'pixabay', 'nasa', 'wikimedia', 'openverse', 'flickr', 'loc', 'archive'].indexOf(
-    candidate.source,
-  )
+function fitOrder(left: FootageCandidate, right: FootageCandidate, aspect: string): number {
+  const fit = dimensionFit(right.width, right.height, aspect) - dimensionFit(left.width, left.height, aspect)
+  return Math.abs(fit) > 0.01 ? fit : left.source.localeCompare(right.source)
 }
 
 /**
@@ -51,7 +71,7 @@ export async function searchFootage(
   const tasks: Task[] = [
     { id: 'pexels', run: () => searchPexels(pexels, queries, aspect) },
     { id: 'pixabay', run: () => searchPixabay(pixabay, queries, aspect) },
-    { id: 'nasa', run: () => searchNasa(queries, nasa.key ?? undefined) },
+    { id: 'nasa', run: () => searchNasa(queries, nasa.key ?? undefined, nasa.baseUrl) },
     { id: 'wikimedia', run: () => searchWikimedia(queries) },
     { id: 'openverse', run: () => searchOpenverse(queries) },
     { id: 'flickr', run: () => searchFlickr(flickr, queries) },
@@ -59,7 +79,9 @@ export async function searchFootage(
     { id: 'archive', run: () => searchArchive(queries) },
   ]
 
-  const settled = await Promise.allSettled(tasks.map((task) => task.run()))
+  const settled = await Promise.allSettled(
+    tasks.map((task) => withTimeout(task.run(), task.id)),
+  )
   const all: FootageCandidate[] = []
   const sources: FootageSearchResult['sources'] = []
 
@@ -86,26 +108,40 @@ export async function searchFootage(
     .sort((left, right) => {
       if (left.queryRank !== right.queryRank) return left.queryRank - right.queryRank
       if (left.kind !== right.kind) return left.kind === 'video' ? -1 : 1
-      const fit = dimensionFit(right.width, right.height, aspect) - dimensionFit(left.width, left.height, aspect)
-      if (Math.abs(fit) > 0.01) return fit
-      return sourceOrder(left) - sourceOrder(right)
+      return fitOrder(left, right, aspect)
     })
 
-  // Keep the result varied: at most three from any one source before widening.
-  const perSource = new Map<FootageSource, number>()
+  // Keep every one of the beat's three queries represented. A single query
+  // must not consume the entire response, otherwise vision can never compare
+  // the alternate searches the director produced.
+  const queryRanks = [...new Set(ranked.map((candidate) => candidate.queryRank))].sort(
+    (left, right) => left - right,
+  )
+  const quota = Math.max(1, Math.ceil(24 / Math.max(1, queryRanks.length)))
   const selected: FootageCandidate[] = []
-  for (const candidate of ranked) {
-    const used = perSource.get(candidate.source) ?? 0
-    if (used >= 3) continue
-    perSource.set(candidate.source, used + 1)
-    selected.push(candidate)
+  const selectedSet = new Set<FootageCandidate>()
+
+  for (const rank of queryRanks) {
+    const perSource = new Map<FootageSource, number>()
+    let count = 0
+    for (const candidate of ranked) {
+      if (candidate.queryRank !== rank || count >= quota) continue
+      const used = perSource.get(candidate.source) ?? 0
+      if (used >= 3) continue
+      perSource.set(candidate.source, used + 1)
+      selected.push(candidate)
+      selectedSet.add(candidate)
+      count += 1
+      if (selected.length >= 24) break
+    }
     if (selected.length >= 24) break
   }
 
   if (selected.length < 24) {
     for (const candidate of ranked) {
-      if (selected.includes(candidate)) continue
+      if (selectedSet.has(candidate)) continue
       selected.push(candidate)
+      selectedSet.add(candidate)
       if (selected.length >= 24) break
     }
   }

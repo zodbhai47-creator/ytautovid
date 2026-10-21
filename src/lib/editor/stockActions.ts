@@ -137,10 +137,11 @@ export async function repickClip(
   onProgress('Vision-checking the new candidates')
   const verified = await verifyPlan(search.project, plan, search.data, onProgress)
   const beatSearch = search.data.beats[0]
-  const winnerId = verified.data.beats[0]?.winnerId
+  const result = verified.data.beats[0]
+  const winnerId = result?.winnerId ?? result?.fallbackId
   const candidate = beatSearch?.candidates.find((entry) => entry.id === winnerId)
   if (!candidate) {
-    throw new Error('No new candidate scored 6 or higher. Try Replace to choose manually.')
+    throw new Error('Vision could not score a replacement. Use Replace to choose manually.')
   }
   return replaceClipSource(verified.project, clip.id, candidate)
 }

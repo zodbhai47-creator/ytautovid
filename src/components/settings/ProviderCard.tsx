@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
   ChevronDown,
@@ -47,6 +47,18 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
   const [result, setResult] = useState<TestResult | null>(null)
 
   // Keep drafts in step when the saved values change elsewhere (save, clear, another tab).
+  // Pixabay activates the moment its key lands, without a second enable step.
+  useEffect(() => {
+    if (provider.id !== 'pixabay') return
+    const value = keyDraft.trim()
+    if (value === savedKey) return
+    const timer = window.setTimeout(() => {
+      setOverride(provider.keyEnv, value)
+      setResult(null)
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [keyDraft, provider.id, provider.keyEnv, savedKey])
+
   const [synced, setSynced] = useState({ key: savedKey, base: savedBase, model: savedModel })
   if (synced.key !== savedKey || synced.base !== savedBase || synced.model !== savedModel) {
     setSynced({ key: savedKey, base: savedBase, model: savedModel })
@@ -57,7 +69,9 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
 
   const envConfigured = status?.keySource === 'env'
   const requiresKey = status?.requiresKey ?? true
-  const hasKey = Boolean(savedKey) || envConfigured || !requiresKey
+  const draftKey = Boolean(keyDraft.trim())
+  const hasKey = draftKey || Boolean(savedKey) || envConfigured || !requiresKey
+  const canTest = provider.id === 'nasa' || draftKey || Boolean(savedKey) || envConfigured
   const effectiveBase = savedBase || status?.baseUrl || provider.defaultBase
   const dirty =
     keyDraft.trim() !== savedKey ||
@@ -203,10 +217,16 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
                 hint={`Effective: ${effectiveBase}`}
               />
               <p className="text-[10px] leading-relaxed text-content-faint">
-                HTTPS only. Blank uses the server value{' '}
+                Any public HTTPS endpoint is allowed. Localhost and private network addresses are blocked.
+                Blank uses the server value{' '}
                 <code className="font-mono text-content-muted">{provider.baseEnv}</code> or the default.
                 {provider.note ? ` ${provider.note}` : ''}
               </p>
+              {status?.configError ? (
+                <p className="rounded border border-danger/30 bg-danger/10 px-2 py-1 text-[10px] text-danger">
+                  {status.configError}
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -281,8 +301,8 @@ export function ProviderCard({ provider, status, apiUnavailable = false }: Provi
             variant="secondary"
             onClick={handleTest}
             isLoading={testing}
-            disabled={!hasKey || (dirty && !keyDraft.trim() && requiresKey)}
-            title={hasKey ? 'Run a cheap authenticated request' : 'Add a key first'}
+            disabled={!canTest || (dirty && !keyDraft.trim() && requiresKey)}
+            title={canTest ? 'Run a cheap authenticated request' : 'Add a key first'}
           >
             Test
           </Button>

@@ -49,11 +49,11 @@ export async function validateTimeline(
   const items = brollItems(project)
   const badLength = items.filter((item) => {
     const length = item.end - item.start
-    return length < 1.19 || length > 5.51
+    return length < 1.19 || length > 6.001
   })
   add(
     'clip-length',
-    'B-roll clips are 1.2–5.5s',
+    'B-roll clips are 1.2–6s (5s default)',
     badLength.length === 0,
     badLength.length ? `${badLength.length} out of range` : `${items.length} clips`,
   )
@@ -66,13 +66,35 @@ export async function validateTimeline(
   let repeated = ''
   for (const item of sorted) {
     const previous = lastUse.get(item.assetId)
-    if (previous !== undefined && item.start - previous < 60) {
+    if (previous !== undefined && item.start - previous < 59.99) {
       repeated = item.assetId
       break
     }
-    lastUse.set(item.assetId, item.end)
+    lastUse.set(item.assetId, item.start)
   }
   add('repeat', 'No clip repeats within 60s', !repeated, repeated || 'all unique in window')
+
+  const coverage: { start: number; end: number }[] = []
+  for (const track of timeline.tracks) {
+    if (track.type !== 'main' && track.type !== 'broll') continue
+    for (const item of track.items) {
+      coverage.push({ start: Math.max(0, item.start), end: Math.min(timeline.duration, item.end) })
+    }
+  }
+  coverage.sort((left, right) => left.start - right.start)
+  let coveredTo = 0
+  let firstGap = 0
+  for (const span of coverage) {
+    if (span.start > coveredTo + 0.02) break
+    coveredTo = Math.max(coveredTo, span.end)
+  }
+  if (coveredTo < timeline.duration - 0.02) firstGap = coveredTo
+  add(
+    'coverage',
+    'Every millisecond has footage',
+    coveredTo >= timeline.duration - 0.02,
+    coveredTo >= timeline.duration - 0.02 ? 'full coverage' : `gap at ${firstGap.toFixed(2)}s`,
+  )
 
   const words = timeline.captions.groups.every(
     (group) => group.wordIdx[0] >= 0 && group.wordIdx[1] < timeline.words.length,

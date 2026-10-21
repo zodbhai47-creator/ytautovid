@@ -27,6 +27,7 @@ export interface ProviderStatus {
   keySource: 'override' | 'env' | 'none'
   requiresKey: boolean
   configured: boolean
+  configError?: string
 }
 
 export interface ProviderSnapshot {

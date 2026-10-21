@@ -35,6 +35,7 @@ export function Inspector({ project, timeline, onReplace }: InspectorProps) {
             type="button"
             onClick={() => useEditorStore.getState().deleteSelected(false)}
             title="Delete selected clip (Del)"
+            aria-label="Delete selected clip"
             className="rounded p-1 text-content-faint transition hover:bg-danger/15 hover:text-danger"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden />

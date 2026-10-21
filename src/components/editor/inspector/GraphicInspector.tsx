@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react'
 import type { GraphicItem } from '@/types/timeline'
 import { useEditorStore } from '@/stores/editorStore'
 import { formatTime } from '@/lib/utils'
@@ -29,6 +30,21 @@ export function GraphicInspector({ item }: { item: GraphicItem }) {
       if (key === 'animOut' && 'animOut' in draft) draft.animOut = value as GraphicItem['animOut']
     })
   }
+
+  const setBackground = (value: GraphicItem['background']) => {
+    useEditorStore.getState().updateItem(item.id, (draft) => {
+      if ('background' in draft) draft.background = value
+    })
+  }
+
+  const setOpacity = (value: number) => {
+    useEditorStore.getState().updateItem(item.id, (draft) => {
+      if ('backgroundOpacity' in draft) draft.backgroundOpacity = value
+    }, { mergeKey: `background-opacity:${item.id}` })
+  }
+
+  const background = item.background ?? 'filled'
+  const opacity = item.backgroundOpacity ?? 1
 
   return (
     <>
@@ -118,6 +134,48 @@ export function GraphicInspector({ item }: { item: GraphicItem }) {
             <p className="text-[10px] text-content-faint">This template has no editable properties.</p>
           ) : null}
         </div>
+      </InspectorSection>
+
+      <InspectorSection title="Background">
+        <div className="grid grid-cols-3 gap-1.5">
+          {(['filled', 'transparent', 'none'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setBackground(value)}
+              className={
+                background === value
+                  ? 'rounded-md border border-accent/60 bg-accent/15 px-2 py-1.5 text-[10px] font-bold capitalize text-accent-soft'
+                  : 'rounded-md border border-line bg-panel-alt px-2 py-1.5 text-[10px] font-semibold capitalize text-content-muted hover:border-accent/35 hover:text-content'
+              }
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+        <label className="mt-2 block">
+          <span className="mb-1 flex items-center justify-between text-[9px] font-semibold text-content-faint">
+            <span>Opacity</span>
+            <span className="font-mono">{Math.round(opacity * 100)}%</span>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={opacity}
+            onChange={(event) => setOpacity(Number(event.target.value))}
+            className="h-1.5 w-full accent-fuchsia-400"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => useEditorStore.getState().deleteSelected(false)}
+          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-danger/30 bg-danger/10 px-2 py-1.5 text-[10px] font-bold text-danger transition hover:bg-danger/20"
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden />
+          Delete graphic
+        </button>
       </InspectorSection>
     </>
   )

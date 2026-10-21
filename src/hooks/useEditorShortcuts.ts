@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useToast } from '@/components/ui'
+import { sendPlayerTransport } from '@/lib/playerTransport'
 import { useEditorStore } from '@/stores/editorStore'
 
 function isTyping(target: EventTarget | null): boolean {
@@ -12,7 +13,7 @@ function isTyping(target: EventTarget | null): boolean {
   )
 }
 
-/** Timeline keyboard map. Player transport keys stay inside the Player. */
+/** Timeline keyboard map. Transport keys are forwarded to the editor Player. */
 export function useEditorShortcuts(saveNow: () => Promise<void>) {
   const toast = useToast()
 
@@ -56,6 +57,21 @@ export function useEditorShortcuts(saveNow: () => Promise<void>) {
       if (command && event.key.toLowerCase() === 's') {
         event.preventDefault()
         void saveNow()
+        return
+      }
+      if (!command && (event.code === 'Space' || event.key.toLowerCase() === 'k')) {
+        event.preventDefault()
+        sendPlayerTransport('toggle')
+        return
+      }
+      if (!command && event.code === 'KeyJ') {
+        event.preventDefault()
+        sendPlayerTransport('back')
+        return
+      }
+      if (!command && event.code === 'KeyL') {
+        event.preventDefault()
+        sendPlayerTransport('forward')
         return
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {

@@ -43,6 +43,12 @@ export interface BeatPlan {
   queries: [string, string, string]
   visual: string
   onScreenText?: string
+  /** Historical beats prefer public-domain archive footage when scores tie. */
+  era?: 'old' | 'history' | 'modern'
+  /** Optional provider hints from the director (metadata only; ranking is by vision score). */
+  sourceHints?: string[]
+  /** Director marks a hero beat; it may use a slightly longer 5–6s shot. */
+  important?: boolean
 }
 
 export interface DirectorPlan {
@@ -90,6 +96,7 @@ export interface SearchData {
 
 export interface CandidateScore {
   candidateId: string
+  /** Normalized 0–1 literal-match score. */
   score: number
   reason: string
 }
@@ -98,6 +105,8 @@ export interface BeatVerify {
   beatId: string
   scores: CandidateScore[]
   winnerId?: string
+  /** Best unverified fallback when no shot reaches 0.75. */
+  fallbackId?: string
   error?: string
 }
 

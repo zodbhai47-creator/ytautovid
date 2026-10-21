@@ -30,16 +30,26 @@ export function propList(props: GraphicProps, key: string): string[] {
   return []
 }
 
-export function themeFor(props: GraphicProps): GraphicTheme {
+export function themeFor(
+  props: GraphicProps,
+  background: 'filled' | 'transparent' | 'none' = 'filled',
+  opacity = 1,
+): GraphicTheme {
   const accent = propString(props, 'accent', '#c084fc')
+  const alpha = clamp(opacity, 0, 1)
+  const filled = background === 'filled'
+  const outlined = background === 'transparent'
+  const panelAlpha = filled ? 0.86 * alpha : 0
+  const softAlpha = filled ? 0.62 * alpha : 0
+  const strokeAlpha = outlined ? 0.62 * alpha : filled ? 0.42 * alpha : 0
   return {
     accent,
     ink: '#ffffff',
     muted: 'rgba(255,255,255,0.68)',
     faint: 'rgba(255,255,255,0.38)',
-    panel: 'rgba(8,7,15,0.86)',
-    panelSoft: 'rgba(12,10,23,0.62)',
-    stroke: withAlpha(accent, 0.42),
+    panel: `rgba(8,7,15,${panelAlpha.toFixed(3)})`,
+    panelSoft: `rgba(12,10,23,${softAlpha.toFixed(3)})`,
+    stroke: strokeAlpha > 0 ? withAlpha(accent, strokeAlpha) : 'rgba(0,0,0,0)',
     font: 'Montserrat, sans-serif',
     mono: '"JetBrains Mono", monospace',
   }

@@ -55,25 +55,53 @@ ${formatTranscript(cuts.words)}
 
 Rules:
 1. Split the transcript into sequential beats. Each beat's narration MUST be an exact contiguous quote from the transcript and the beats must not overlap.
-2. Give every beat exactly 3 search queries, strongest visual first. Query 1 is the hero shot for the beat; its best result will play in the first 3 seconds of the video, so the opening beat's query 1 must be the most striking, instantly readable visual in the whole video.
+2. Give every beat exactly 3 search queries, strongest visual first. Each query MUST be 2–5 literal words (for example "New York skyline night", "vintage newspaper printing", "astronaut walking moon"). Query 1 is the hero shot for the beat; the opening beat's query 1 must be the most striking, instantly readable visual in the whole video.
 3. Queries describe what the camera sees, not what is said: subject, setting, action, shot size, lighting. Prefer concrete nouns. No brand names, celebrities, logos, captions or watermarks.
-4. Keep onScreenText under 42 characters and optional. Use "" when no text is needed.
-5. Beats should cover the whole transcript without gaps.
+4. For every beat add "era": "old" for historical/archive subjects, "history" for dated events, otherwise "modern". Add "sourceHints": up to 3 of ["wikimedia","archive","loc","nasa","openverse","flickr","pexels","pixabay"] that best fit the subject. Add "important": true only for hero beats that deserve a longer 5–6s shot.
+5. Keep onScreenText under 42 characters and optional. Use "" when no text is needed.
+6. Beats should cover the whole transcript without gaps.
 
 Return JSON only, in this exact shape:
-{"title":"short video title","summary":"one sentence","hook":"what makes the first 3 seconds work","beats":[{"start":0,"end":4.2,"narration":"exact quote","visual":"what the footage shows","queries":["strongest hero visual","second visual","third visual"],"onScreenText":"optional"}]}`
+{"title":"short video title","summary":"one sentence","hook":"what makes the first 3 seconds work","beats":[{"start":0,"end":4.2,"narration":"exact quote","visual":"what the footage shows","queries":["strongest hero visual","second visual","third visual"],"onScreenText":"optional","era":"modern","sourceHints":["pexels"],"important":false}]}`
+}
+
+function cleanQuery(value: string): string {
+  return value
+    .replace(/[\u0000-\u001f"]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s'’-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Stock searches work best with a literal 2–5 word phrase. */
+function literalQuery(value: string, fallback: string): string {
+  let words = cleanQuery(value).split(' ').filter(Boolean)
+  if (words.length < 2) {
+    words = [...words, ...cleanQuery(fallback).split(' ').filter(Boolean)]
+  }
+  if (words.length < 2) words = ['cinematic', 'b-roll']
+  return words.slice(0, 5).join(' ')
+}
+
+function sanitizeHints(values: string[]): string[] {
+  const allowed = new Set(['wikimedia', 'archive', 'loc', 'nasa', 'openverse', 'flickr', 'pexels', 'pixabay'])
+  return [...new Set(values.map((value) => value.trim().toLowerCase()))].filter((value) => allowed.has(value)).slice(0, 3)
 }
 
 function fallbackQueries(raw: RawDirectorPlan['beats'][number], narration: string): [string, string, string] {
   const candidates = [...raw.queries, raw.visual, narration]
-    .map((query) => query.trim().replace(/\s+/g, ' '))
+    .map((query) => literalQuery(query, narration))
     .filter((query) => query.length > 2)
   const unique: string[] = []
   for (const candidate of candidates) {
     if (!unique.includes(candidate)) unique.push(candidate)
     if (unique.length === 3) break
   }
-  while (unique.length < 3) unique.push(narration.slice(0, 120) || 'cinematic b-roll')
+  const gentle = ['cinematic establishing shot', 'slow motion detail', 'wide atmospheric shot']
+  for (const candidate of gentle) {
+    if (unique.length === 3) break
+    if (!unique.includes(candidate)) unique.push(candidate)
+  }
   return [unique[0]!, unique[1]!, unique[2]!]
 }
 
@@ -113,6 +141,9 @@ function snapBeats(raw: RawDirectorPlan, words: Word[], duration: number): BeatP
       visual: (beat.visual || narration).slice(0, 400),
       queries: fallbackQueries(beat, narration),
       onScreenText: beat.onScreenText?.trim() ? beat.onScreenText.trim().slice(0, 42) : undefined,
+      era: beat.era ?? 'modern',
+      sourceHints: sanitizeHints(beat.sourceHints ?? []),
+      important: beat.important === true,
     })
     previousEnd = end
     previousIndex = endIndex

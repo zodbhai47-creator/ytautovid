@@ -50,7 +50,7 @@ export function TimelineClip({ project, timeline, media, row, item, pps, selecte
       aria-label={`${row.label} clip ${title} from ${formatTime(item.start)} to ${formatTime(item.end)}`}
       aria-pressed={selected}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
+        if (event.key === 'Enter') {
           event.preventDefault()
           useEditorStore.getState().select([item.id], event.shiftKey)
         }

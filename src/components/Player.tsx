@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Timeline } from '@/types/timeline'
 import type { FrameSource } from '@/lib/hm/source'
 import { renderFrame } from '@/lib/hm/renderFrame'
+import { registerPlayerTransport, type TransportAction } from '@/lib/playerTransport'
 import { cn } from '@/lib/utils'
 import { PlayerControls } from './PlayerControls'
 
@@ -22,6 +23,8 @@ export interface PlayerProps {
   onTime?: (time: number) => void
   /** Editor-only overlays (handles, guides) rendered above the canvas. */
   overlay?: ReactNode
+  /** Let the editor's global shortcuts own Space/J/K/L instead of this Player. */
+  externalKeyboard?: boolean
 }
 
 function clampRate(value: number): number {
@@ -36,6 +39,7 @@ export function Player({
   seekRequest,
   onTime,
   overlay,
+  externalKeyboard = false,
 }: PlayerProps) {
   const shellRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -125,6 +129,7 @@ export function Player({
   }, [])
 
   useEffect(() => {
+    if (externalKeyboard) return
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
@@ -139,7 +144,7 @@ export function Player({
         controlsRef.current.setRate(-2)
       } else if (event.code === 'KeyK') {
         event.preventDefault()
-        controlsRef.current.setRate(0)
+        controlsRef.current.setRate(rateRef.current === 0 ? 1 : 0)
       } else if (event.code === 'KeyL') {
         event.preventDefault()
         controlsRef.current.setRate(1)
@@ -147,7 +152,19 @@ export function Player({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [externalKeyboard])
+
+  useEffect(() => {
+    if (!externalKeyboard) return
+    const handle = (action: TransportAction) => {
+      if (action === 'toggle') controlsRef.current.setRate(rateRef.current === 0 ? 1 : 0)
+      if (action === 'play') controlsRef.current.setRate(1)
+      if (action === 'pause') controlsRef.current.setRate(0)
+      if (action === 'back') controlsRef.current.setRate(-2)
+      if (action === 'forward') controlsRef.current.setRate(1)
+    }
+    return registerPlayerTransport(handle)
+  }, [externalKeyboard])
 
   useEffect(() => {
     let frame = 0

@@ -47,7 +47,7 @@ export async function searchPlan(
           body: JSON.stringify({ queries: beat.queries, aspect }),
         })
         if (!response.ok) throw new Error(response.error ?? 'Footage search failed.')
-        target.candidates = (response.candidates ?? []).slice(0, 8).map(cleanCandidate)
+        target.candidates = (response.candidates ?? []).slice(0, 24).map(cleanCandidate)
         if (sources.length === 0 && response.sources) sources.push(...response.sources)
       } catch (error) {
         target.error = error instanceof Error ? error.message.slice(0, 200) : 'Footage search failed.'

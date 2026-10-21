@@ -55,6 +55,7 @@ export function EditorPlayer({ timeline, sources, audioUrl, seekRequest, selecte
             audioUrl={audioUrl}
             seekRequest={seekRequest ?? undefined}
             onTime={onTime}
+            externalKeyboard
             className="h-full w-full"
             overlay={<CanvasOverlay timeline={timeline} selected={selected} safeGuides={safeGuides} />}
           />

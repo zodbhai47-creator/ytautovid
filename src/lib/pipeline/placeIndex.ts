@@ -159,9 +159,10 @@ function hasAlias(text: string, alias: string): number {
   return match?.index ?? -1
 }
 
-/** First or earliest location mention in a block of narration. */
-export function findPlace(text: string): PlaceMatch | null {
+/** Every distinct location mention in a block of narration, in reading order. */
+export function findPlaces(text: string): PlaceMatch[] {
   const matches: PlaceMatch[] = []
+  const seen = new Set<string>()
   for (const country of COUNTRIES) {
     let best = -1
     for (const alias of country.aliases) {
@@ -169,7 +170,11 @@ export function findPlace(text: string): PlaceMatch | null {
       if (index >= 0 && (best < 0 || index < best)) best = index
     }
     if (best >= 0) {
-      matches.push({ country: country.name, label: country.name, center: country.center, index: best })
+      const key = `country:${country.name}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        matches.push({ country: country.name, label: country.name, center: country.center, index: best })
+      }
     }
   }
   for (const city of CITIES) {
@@ -180,15 +185,111 @@ export function findPlace(text: string): PlaceMatch | null {
     }
     if (best >= 0) {
       const country = COUNTRIES.find((entry) => entry.name === city.country)
-      matches.push({
-        country: city.country,
-        label: city.name,
-        center: country?.center ?? city.center,
-        pin: city.center,
-        pinLabel: city.name,
-        index: best,
-      })
+      const key = `city:${city.name}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        matches.push({
+          country: city.country,
+          label: city.name,
+          center: country?.center ?? city.center,
+          pin: city.center,
+          pinLabel: city.name,
+          index: best,
+        })
+      }
     }
   }
-  return matches.sort((left, right) => left.index - right.index)[0] ?? null
+  return matches.sort((left, right) => left.index - right.index)
+}
+
+/** First or earliest location mention in a block of narration. */
+export function findPlace(text: string): PlaceMatch | null {
+  return findPlaces(text)[0] ?? null
+}
+
+function countryForName(name: string): CountryEntry | null {
+  const needle = name.trim().toLowerCase()
+  if (!needle) return null
+  return (
+    COUNTRIES.find(
+      (country) =>
+        country.name.toLowerCase() === needle || country.aliases.some((alias) => alias.toLowerCase() === needle),
+    ) ?? null
+  )
+}
+
+const geocodeCache = new Map<string, Promise<PlaceMatch | null>>()
+
+interface NominatimResult {
+  lat?: string
+  lon?: string
+  name?: string
+  display_name?: string
+  address?: { country?: string; city?: string; town?: string; village?: string }
+}
+
+/**
+ * Nominatim is only a fallback for places the bundled index does not know.
+ * It needs no key and is bounded to a short timeout so a slow geocoder can
+ * never hold up an edit.
+ */
+export function geocodePlace(query: string): Promise<PlaceMatch | null> {
+  const cleaned = query
+    .replace(/\b(?:city|map|location|scene|shot|footage)\b/gi, ' ')
+    .replace(/[^\p{L}\p{N}\s,'.-]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 90)
+  if (cleaned.length < 3) return Promise.resolve(null)
+  const cached = geocodeCache.get(cleaned.toLowerCase())
+  if (cached) return cached
+
+  const task = (async (): Promise<PlaceMatch | null> => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 2_500)
+    try {
+      const params = new URLSearchParams({
+        q: cleaned,
+        format: 'jsonv2',
+        limit: '1',
+        addressdetails: '1',
+        'accept-language': 'en',
+      })
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+        headers: { accept: 'application/json' },
+        signal: controller.signal,
+      })
+      if (!response.ok) return null
+      const payload: unknown = await response.json()
+      if (!Array.isArray(payload) || payload.length === 0) return null
+      const first = payload[0] as NominatimResult
+      const lat = Number.parseFloat(first.lat ?? '')
+      const lon = Number.parseFloat(first.lon ?? '')
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+      const countryName = first.address?.country ?? ''
+      const country = countryForName(countryName)
+      const label =
+        first.address?.city ||
+        first.address?.town ||
+        first.address?.village ||
+        first.name ||
+        first.display_name?.split(',')[0] ||
+        cleaned
+      return {
+        country: country?.name ?? countryName ?? 'World',
+        label,
+        center: [lon, lat],
+        pin: [lon, lat],
+        pinLabel: label,
+        index: 0,
+      }
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  })()
+
+  geocodeCache.set(cleaned.toLowerCase(), task)
+  return task
 }

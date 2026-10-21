@@ -40,7 +40,7 @@ async function pexelsPhotos(
   const { data } = await requestJson(
     endpoint(config.baseUrl, `/v1/search?${params.toString()}`),
     { headers: { authorization: key, accept: 'application/json' } },
-    { timeoutMs: 9_000, secrets: [key] },
+    { timeoutMs: 7_500, secrets: [key] },
   )
 
   return asArray(asRecord(data)?.photos).flatMap((entry) => {
@@ -71,70 +71,76 @@ async function pexelsPhotos(
   })
 }
 
+async function pexelsQuery(
+  config: ProviderConfig,
+  query: string,
+  orientation: Orientation,
+  queryRank: number,
+): Promise<FootageCandidate[]> {
+  const key = safeKey(config)
+  const params = new URLSearchParams({ query, per_page: '5', orientation })
+  const { data } = await requestJson(
+    endpoint(config.baseUrl, `/videos/search?${params.toString()}`),
+    { headers: { authorization: key, accept: 'application/json' } },
+    { timeoutMs: 7_500, secrets: [key] },
+  )
+
+  const videos = asArray(asRecord(data)?.videos).flatMap((entry) => {
+    const item = asRecord(entry)
+    if (!item) return []
+    const files = asArray(item.video_files).flatMap((file) => {
+      const record = asRecord(file)
+      const url = httpUrl(record?.link)
+      const width = typeof record?.width === 'number' ? record.width : 0
+      const height = typeof record?.height === 'number' ? record.height : 0
+      const score = fitScore(width, height, orientation)
+      if (!url || score < 0) return []
+      const type = typeof record?.file_type === 'string' ? record.file_type : ''
+      if (type && !type.includes('mp4')) return []
+      return [{ url, width, height, score }]
+    })
+    files.sort((left, right) => right.score - left.score)
+    const best = files[0]
+    const thumb = httpUrl(item.image)
+    const page = httpUrl(item.url)
+    if (!best || !thumb || !page) return []
+    return [
+      {
+        id: `pexels:video:${String(item.id)}`,
+        source: 'pexels' as const,
+        kind: 'video' as const,
+        title: cleanText(item.alt) || query,
+        author: cleanText(asRecord(item.user)?.name) || 'Pexels contributor',
+        license: 'Pexels License',
+        licenseUrl: 'https://www.pexels.com/license/',
+        pageUrl: page,
+        url: best.url,
+        thumbUrl: thumb,
+        width: best.width,
+        height: best.height,
+        duration: typeof item.duration === 'number' ? item.duration : undefined,
+        queryRank,
+      },
+    ]
+  })
+
+  if (videos.length > 0) return videos
+  return pexelsPhotos(config, query, orientation, queryRank)
+}
+
 export async function searchPexels(
   config: ProviderConfig,
   queries: string[],
   aspect: string,
 ): Promise<SourceResult> {
   if (!keyOf(config)) return { candidates: [] }
-  const key = safeKey(config)
   const orientation = orientationFor(aspect) as Orientation
-  const candidates: FootageCandidate[] = []
-
-  for (const [index, query] of queries.entries()) {
-    const params = new URLSearchParams({ query, per_page: '5', orientation })
-    const { data } = await requestJson(
-      endpoint(config.baseUrl, `/videos/search?${params.toString()}`),
-      { headers: { authorization: key, accept: 'application/json' } },
-      { timeoutMs: 9_000, secrets: [key] },
-    )
-
-    const videos = asArray(asRecord(data)?.videos).flatMap((entry) => {
-      const item = asRecord(entry)
-      if (!item) return []
-      const files = asArray(item.video_files).flatMap((file) => {
-        const record = asRecord(file)
-        const url = httpUrl(record?.link)
-        const width = typeof record?.width === 'number' ? record.width : 0
-        const height = typeof record?.height === 'number' ? record.height : 0
-        const score = fitScore(width, height, orientation)
-        if (!url || score < 0) return []
-        const type = typeof record?.file_type === 'string' ? record.file_type : ''
-        if (type && !type.includes('mp4')) return []
-        return [{ url, width, height, score }]
-      })
-      files.sort((left, right) => right.score - left.score)
-      const best = files[0]
-      const thumb = httpUrl(item.image)
-      const page = httpUrl(item.url)
-      if (!best || !thumb || !page) return []
-      return [
-        {
-          id: `pexels:video:${String(item.id)}`,
-          source: 'pexels' as const,
-          kind: 'video' as const,
-          title: cleanText(item.alt) || query,
-          author: cleanText(asRecord(item.user)?.name) || 'Pexels contributor',
-          license: 'Pexels License',
-          licenseUrl: 'https://www.pexels.com/license/',
-          pageUrl: page,
-          url: best.url,
-          thumbUrl: thumb,
-          width: best.width,
-          height: best.height,
-          duration: typeof item.duration === 'number' ? item.duration : undefined,
-          queryRank: index,
-        },
-      ]
-    })
-
-    candidates.push(...videos)
-    if (videos.length === 0) {
-      candidates.push(...(await pexelsPhotos(config, query, orientation, index)))
-    }
+  const batches = await Promise.allSettled(
+    queries.map((query, index) => pexelsQuery(config, query, orientation, index)),
+  )
+  return {
+    candidates: batches.flatMap((batch) => (batch.status === 'fulfilled' ? batch.value : [])),
   }
-
-  return { candidates }
 }
 
 function pixabayVideoUrl(videos: unknown, orientation: Orientation): { url: string; width: number; height: number; score: number } | null {
@@ -171,7 +177,7 @@ async function pixabayPhotos(
   const { data } = await requestJson(
     endpoint(config.baseUrl, `/?${params.toString()}`),
     { headers: { accept: 'application/json' } },
-    { timeoutMs: 9_000, secrets: [key] },
+    { timeoutMs: 7_500, secrets: [key] },
   )
   return asArray(asRecord(data)?.hits).flatMap((entry) => {
     const item = asRecord(entry)
@@ -199,67 +205,74 @@ async function pixabayPhotos(
   })
 }
 
+async function pixabayQuery(
+  config: ProviderConfig,
+  query: string,
+  orientation: Orientation,
+  queryRank: number,
+): Promise<FootageCandidate[]> {
+  const key = safeKey(config)
+  const params = new URLSearchParams({
+    key,
+    q: query,
+    video_type: 'film',
+    per_page: '5',
+    safesearch: 'true',
+  })
+  if (orientation !== 'square') params.set('orientation', orientation === 'landscape' ? 'horizontal' : 'vertical')
+
+  const { data } = await requestJson(
+    endpoint(config.baseUrl, `/?${params.toString()}`),
+    { headers: { accept: 'application/json' } },
+    { timeoutMs: 7_500, secrets: [key] },
+  )
+
+  const videos = asArray(asRecord(data)?.hits).flatMap((entry) => {
+    const item = asRecord(entry)
+    const best = pixabayVideoUrl(item?.videos, orientation)
+    const page = httpUrl(item?.pageURL)
+    if (!item || !best || !page) return []
+    const files = asRecord(item.videos)
+    const thumb =
+      httpUrl(asRecord(files?.medium)?.thumbnail) ??
+      httpUrl(asRecord(files?.small)?.thumbnail) ??
+      httpUrl(asRecord(files?.large)?.thumbnail)
+    if (!thumb) return []
+    return [
+      {
+        id: `pixabay:video:${String(item.id)}`,
+        source: 'pixabay' as const,
+        kind: 'video' as const,
+        title: cleanText(item.tags) || query,
+        author: cleanText(item.user) || 'Pixabay contributor',
+        license: 'Pixabay License',
+        licenseUrl: 'https://pixabay.com/service/license-summary/',
+        pageUrl: page,
+        url: best.url,
+        thumbUrl: thumb,
+        width: best.width,
+        height: best.height,
+        duration: typeof item.duration === 'number' ? item.duration : undefined,
+        queryRank,
+      },
+    ]
+  })
+
+  if (videos.length > 0) return videos
+  return pixabayPhotos(config, query, orientation, queryRank)
+}
+
 export async function searchPixabay(
   config: ProviderConfig,
   queries: string[],
   aspect: string,
 ): Promise<SourceResult> {
   if (!keyOf(config)) return { candidates: [] }
-  const key = safeKey(config)
   const orientation = orientationFor(aspect) as Orientation
-  const candidates: FootageCandidate[] = []
-
-  for (const [index, query] of queries.entries()) {
-    const params = new URLSearchParams({
-      key,
-      q: query,
-      video_type: 'film',
-      per_page: '5',
-      safesearch: 'true',
-    })
-    if (orientation !== 'square') params.set('orientation', orientation === 'landscape' ? 'horizontal' : 'vertical')
-
-    const { data } = await requestJson(
-      endpoint(config.baseUrl, `/?${params.toString()}`),
-      { headers: { accept: 'application/json' } },
-      { timeoutMs: 9_000, secrets: [key] },
-    )
-
-    const videos = asArray(asRecord(data)?.hits).flatMap((entry) => {
-      const item = asRecord(entry)
-      const best = pixabayVideoUrl(item?.videos, orientation)
-      const page = httpUrl(item?.pageURL)
-      if (!item || !best || !page) return []
-      const pictureId = typeof item.picture_id === 'number' ? item.picture_id : null
-      const thumb =
-        httpUrl(asRecord(asRecord(item.videos)?.medium)?.thumbnail) ??
-        (pictureId ? `https://i.vimeocdn.com/video/${pictureId}_640x360.jpg` : null)
-      if (!thumb) return []
-      return [
-        {
-          id: `pixabay:video:${String(item.id)}`,
-          source: 'pixabay' as const,
-          kind: 'video' as const,
-          title: cleanText(item.tags) || query,
-          author: cleanText(item.user) || 'Pixabay contributor',
-          license: 'Pixabay License',
-          licenseUrl: 'https://pixabay.com/service/license-summary/',
-          pageUrl: page,
-          url: best.url,
-          thumbUrl: thumb,
-          width: best.width,
-          height: best.height,
-          duration: typeof item.duration === 'number' ? item.duration : undefined,
-          queryRank: index,
-        },
-      ]
-    })
-
-    candidates.push(...videos)
-    if (videos.length === 0) {
-      candidates.push(...(await pixabayPhotos(config, query, orientation, index)))
-    }
+  const batches = await Promise.allSettled(
+    queries.map((query, index) => pixabayQuery(config, query, orientation, index)),
+  )
+  return {
+    candidates: batches.flatMap((batch) => (batch.status === 'fulfilled' ? batch.value : [])),
   }
-
-  return { candidates }
 }

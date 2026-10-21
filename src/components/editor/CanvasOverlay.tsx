@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Rect, Timeline } from '@/types/timeline'
-import { findItem, isVideoItem } from '@/lib/editor/timelineOps'
+import type { Rect, Timeline, VideoItem } from '@/types/timeline'
+import { findItem, isVideoItem, type ItemRef } from '@/lib/editor/timelineOps'
 import { useEditorStore } from '@/stores/editorStore'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +21,15 @@ interface DragState {
   box: Rect
   centerX: number
   centerY: number
+}
+
+interface CanvasEntry {
+  ref: ItemRef
+  box: Rect
+  rotation: number
+  label: string
+  editable: boolean
+  z: number
 }
 
 const HANDLES: { key: Handle; className: string }[] = [
@@ -60,42 +69,73 @@ function videoResize(start: Rect, centerX: number, centerY: number, mode: Handle
   return { x: clamp(x, 0, 1), y: clamp(y, 0, 1), scale: size }
 }
 
+function videoBox(item: VideoItem): Rect {
+  const size = clamp(item.transform.scale, 0.05, 2.5)
+  return { x: item.transform.x - size / 2, y: item.transform.y - size / 2, w: size, h: size }
+}
+
+function boxFor(ref: ItemRef): Rect {
+  if (isVideoItem(ref.item)) return videoBox(ref.item)
+  if ('box' in ref.item) return { ...ref.item.box }
+  return { x: 0, y: 0, w: 1, h: 1 }
+}
+
+function entryFor(ref: ItemRef, z: number): CanvasEntry {
+  const item = ref.item
+  if (isVideoItem(item)) {
+    return {
+      ref,
+      box: videoBox(item),
+      rotation: item.transform.rotation,
+      label: ref.track.type === 'main' ? 'Main footage' : 'B-roll',
+      editable: true,
+      z,
+    }
+  }
+  return {
+    ref,
+    box: boxFor(ref),
+    rotation: 0,
+    label: 'projection' in item ? 'Map' : 'template' in item ? item.template.replace(/([A-Z])/g, ' $1') : 'Graphic',
+    editable: !('projection' in item),
+    z,
+  }
+}
+
+/**
+ * Every active canvas box is clickable, not only the current selection.
+ * Graphics sit above footage so a click on an overlay opens that graphic while
+ * a click on the exposed frame still selects the main/B-roll shot underneath.
+ */
 export function CanvasOverlay({ timeline, selected, safeGuides }: CanvasOverlayProps) {
   const playhead = useEditorStore((state) => state.playhead)
   const rootRef = useRef<HTMLDivElement>(null)
   const drag = useRef<DragState | null>(null)
   const selectedId = selected[0]
-  const ref = selectedId ? findItem(timeline, selectedId) : null
-  const item = ref?.item
-  const active = item ? playhead >= item.start - 0.001 && playhead < item.end : false
-  const editable = Boolean(item && !(ref?.track.type === 'maps'))
 
-  if (!item || !active) {
-    return safeGuides ? <SafeGuides /> : null
+  const entries: CanvasEntry[] = []
+  let z = 0
+  for (const track of timeline.tracks) {
+    if (
+      track.type !== 'main' &&
+      track.type !== 'broll' &&
+      track.type !== 'maps' &&
+      track.type !== 'graphics'
+    ) {
+      continue
+    }
+    if (timeline.trackState?.[track.type]?.hidden) continue
+    for (const item of track.items) {
+      if (playhead < item.start - 0.001 || playhead >= item.end) continue
+      const ref = findItem(timeline, item.id)
+      if (ref) entries.push(entryFor(ref, z))
+      z += 1
+    }
   }
 
-  const box: Rect = isVideoItem(item)
-    ? (() => {
-        const size = clamp(item.transform.scale, 0.05, 2.5)
-        return { x: item.transform.x - size / 2, y: item.transform.y - size / 2, w: size, h: size }
-      })()
-    : 'box' in item
-      ? { ...item.box }
-      : { x: 0, y: 0, w: 1, h: 1 }
-  const rotation = isVideoItem(item) ? item.transform.rotation : 0
-  const label = isVideoItem(item)
-    ? ref?.track.type === 'main'
-      ? 'Main'
-      : 'B-roll'
-    : ref?.track.type === 'maps'
-      ? 'Map'
-      : 'template' in item
-        ? item.template
-        : 'Map'
-
-  const updateDrag = (state: DragState, dx: number, dy: number) => {
+  const updateDrag = (state: DragState, target: ItemRef, dx: number, dy: number) => {
     const store = useEditorStore.getState()
-    store.updateItem(item.id, (draft) => {
+    store.updateItem(target.item.id, (draft) => {
       if (isVideoItem(draft)) {
         if (state.mode === 'move') {
           draft.transform.x = clamp(state.box.x + state.box.w / 2 + dx, 0, 1)
@@ -120,28 +160,35 @@ export function CanvasOverlay({ timeline, selected, safeGuides }: CanvasOverlayP
     }, { history: false })
   }
 
-  const onPointerDown = (mode: DragMode) => (event: ReactPointerEvent<HTMLElement>) => {
-    if (!editable || !rootRef.current) return
+  const onPointerDown = (entry: CanvasEntry, mode: DragMode) => (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || !rootRef.current) return
     event.preventDefault()
     event.stopPropagation()
+    const store = useEditorStore.getState()
+    const selectedNow = selected.includes(entry.ref.item.id)
+    if (!selectedNow) {
+      store.select([entry.ref.item.id], event.shiftKey)
+      return
+    }
+    if (!entry.editable) return
+
     const rect = rootRef.current.getBoundingClientRect()
     drag.current = {
       mode,
       startX: event.clientX,
       startY: event.clientY,
       rect,
-      box,
-      centerX: box.x + box.w / 2,
-      centerY: box.y + box.h / 2,
+      box: entry.box,
+      centerX: entry.box.x + entry.box.w / 2,
+      centerY: entry.box.y + entry.box.h / 2,
     }
-    const store = useEditorStore.getState()
     store.beginGesture()
     const onMove = (pointer: PointerEvent) => {
       const state = drag.current
       if (!state) return
       const dx = (pointer.clientX - state.startX) / Math.max(1, state.rect.width)
       const dy = (pointer.clientY - state.startY) / Math.max(1, state.rect.height)
-      updateDrag(state, dx, dy)
+      updateDrag(state, entry.ref, dx, dy)
     }
     const onUp = () => {
       drag.current = null
@@ -156,36 +203,63 @@ export function CanvasOverlay({ timeline, selected, safeGuides }: CanvasOverlayP
   return (
     <div ref={rootRef} data-canvas-overlay className="pointer-events-none absolute inset-0">
       {safeGuides ? <SafeGuides /> : null}
-      <div
-        className="pointer-events-auto absolute border border-accent/90 bg-accent/[0.06] shadow-[0_0_0_1px_rgba(0,0,0,0.55)]"
-        style={{
-          left: `${box.x * 100}%`,
-          top: `${box.y * 100}%`,
-          width: `${box.w * 100}%`,
-          height: `${box.h * 100}%`,
-          transform: rotation ? `rotate(${rotation}deg)` : undefined,
-          cursor: editable ? 'move' : 'default',
-        }}
-        onPointerDown={onPointerDown('move')}
-      >
-        <span className="absolute -top-5 left-0 max-w-[180px] truncate rounded bg-accent/90 px-1.5 py-0.5 text-[9px] font-bold text-white">
-          {label}
-        </span>
-        {editable
-          ? HANDLES.map((handle) => (
-              <button
-                key={handle.key}
-                type="button"
-                aria-label={`Resize ${handle.key}`}
-                onPointerDown={onPointerDown(handle.key)}
-                className={cn(
-                  'absolute h-2.5 w-2.5 rounded-sm border border-white bg-accent shadow',
-                  handle.className,
-                )}
-              />
-            ))
-          : null}
-      </div>
+      {entries.map((entry) => {
+        const active = entry.ref.item.id === selectedId
+        return (
+          <div
+            key={entry.ref.item.id}
+            data-canvas-item={entry.ref.item.id}
+            role="button"
+            tabIndex={0}
+            aria-label={`Select ${entry.label}`}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                useEditorStore.getState().select([entry.ref.item.id], event.shiftKey)
+              }
+            }}
+            onPointerDown={onPointerDown(entry, 'move')}
+            className={cn(
+              'group pointer-events-auto absolute border transition-colors',
+              active
+                ? 'border-accent/90 bg-accent/[0.06] shadow-[0_0_0_1px_rgba(0,0,0,0.55)]'
+                : 'border-transparent bg-transparent hover:border-accent/60 hover:bg-accent/[0.035]',
+            )}
+            style={{
+              left: `${entry.box.x * 100}%`,
+              top: `${entry.box.y * 100}%`,
+              width: `${entry.box.w * 100}%`,
+              height: `${entry.box.h * 100}%`,
+              transform: entry.rotation ? `rotate(${entry.rotation}deg)` : undefined,
+              cursor: entry.editable ? 'move' : 'pointer',
+              zIndex: entry.z + 1,
+            }}
+          >
+            <span
+              className={cn(
+                'pointer-events-none absolute -top-5 left-0 max-w-[180px] truncate rounded px-1.5 py-0.5 text-[9px] font-bold text-white',
+                active ? 'bg-accent/90' : 'bg-black/65 opacity-0 group-hover:opacity-100',
+              )}
+            >
+              {entry.label}
+            </span>
+            {active && entry.editable
+              ? HANDLES.map((handle) => (
+                  <button
+                    key={handle.key}
+                    type="button"
+                    aria-label={`Resize ${handle.key}`}
+                    onPointerDown={onPointerDown(entry, handle.key)}
+                    className={cn(
+                      'absolute h-2.5 w-2.5 rounded-sm border border-white bg-accent shadow',
+                      handle.className,
+                    )}
+                  />
+                ))
+              : null}
+          </div>
+        )
+      })}
     </div>
   )
 }

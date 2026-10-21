@@ -4,6 +4,8 @@ import { attemptSummary, callAi } from '@/lib/aiClient'
 import { visionCascade } from '@/lib/cascade'
 import { VisionScoresSchema } from '@/lib/schemas'
 
+export const VERIFY_THRESHOLD = 0.75
+
 const SYSTEM = `You are a ruthless visual fact-checker for a video editor. You score how well a stock thumbnail matches the exact spoken sentence it will cover. You ignore resolution and beauty; you only judge whether the image shows the thing being said. You always answer with JSON only.`
 
 function buildPrompt(beat: BeatSearch, narration: string): string {
@@ -13,18 +15,26 @@ function buildPrompt(beat: BeatSearch, narration: string): string {
   return `Spoken sentence:
 "${narration}"
 
-Rate each image from 0 to 10 for how directly it shows the spoken subject. 0 = unrelated, 10 = exactly the thing being described. Reward concrete, literal matches and punish generic filler that communicates nothing.
+Rate each image from 0.00 to 1.00 for how directly it shows the exact spoken subject. 0 = unrelated, 1 = exactly the thing being described. Reward literal, concrete matches and punish generic filler that communicates nothing. A score of 0.75 or higher means the shot can safely play over this sentence.
 
 ${list}
 
 Return JSON only:
-{"scores":[{"image":1,"score":0,"reason":"short reason"}]}`
+{"scores":[{"image":1,"score":0.0,"reason":"short reason"}]}`
 }
 
-function pickCandidates(beat: BeatSearch): BeatSearch['candidates'] {
-  const seen = new Set<string>()
+/**
+ * The user requirement is top six thumbnails per query. We keep a shared
+ * thumbnail set so a duplicate result from a later query is not scored twice.
+ */
+function pickCandidates(
+  beat: BeatSearch,
+  queryRank: number,
+  seen: Set<string>,
+): BeatSearch['candidates'] {
   const picked: BeatSearch['candidates'] = []
   for (const candidate of beat.candidates) {
+    if (candidate.queryRank !== queryRank) continue
     const key = candidate.thumbUrl.replace(/[?#].*$/, '')
     if (seen.has(key)) continue
     seen.add(key)
@@ -34,61 +44,104 @@ function pickCandidates(beat: BeatSearch): BeatSearch['candidates'] {
   return picked
 }
 
+/** Keeps old 0–10 cached scores usable while all new writes are 0–1. */
+export function normalizeScore(score: number): number {
+  if (!Number.isFinite(score)) return 0
+  const value = score > 1 ? score / 10 : score
+  return Math.max(0, Math.min(1, value))
+}
+
 async function verifyBeat(
   beat: BeatSearch,
   narration: string,
 ): Promise<{ verify: BeatVerify; provider?: string; model?: string }> {
-  const candidates = pickCandidates(beat)
-  if (candidates.length === 0) {
-    return { verify: { beatId: beat.beatId, scores: [], error: 'No candidates to verify.' } }
-  }
+  const ranks = [...new Set(beat.candidates.map((candidate) => candidate.queryRank))].sort(
+    (left, right) => left - right,
+  )
+  const seen = new Set<string>()
+  const allScores: CandidateScore[] = []
+  let provider: string | undefined
+  let model: string | undefined
+  let lastError = 'No candidates to verify.'
 
-  const result = await callAi({
-    system: SYSTEM,
-    prompt: buildPrompt({ ...beat, candidates }, narration),
-    json: true,
-    imageUrls: candidates.map((candidate) => candidate.thumbUrl),
-    cascade: visionCascade(),
-    maxTokens: 900,
-    temperature: 0,
-  })
+  // Query 1 is the hero search. If it cannot clear 0.75, try query 2 and then
+  // query 3 instead of silently accepting an unrelated shot from query 1.
+  for (const rank of ranks) {
+    const candidates = pickCandidates(beat, rank, seen)
+    if (candidates.length === 0) continue
 
-  if (!result.ok) {
-    return {
-      verify: {
-        beatId: beat.beatId,
-        scores: [],
-        error: `${result.error}${result.attempts.length ? ` (${attemptSummary(result.attempts)})` : ''}`,
-      },
-    }
-  }
-
-  const parsed = VisionScoresSchema.safeParse(result.json)
-  if (!parsed.success) {
-    return { verify: { beatId: beat.beatId, scores: [], error: 'Vision model returned invalid scores.' } }
-  }
-
-  const scores: CandidateScore[] = []
-  for (const entry of parsed.data.scores) {
-    const candidate = candidates[entry.image - 1]
-    if (!candidate) continue
-    scores.push({
-      candidateId: candidate.id,
-      score: Math.max(0, Math.min(10, entry.score)),
-      reason: (entry.reason || '').slice(0, 200),
+    const result = await callAi({
+      system: SYSTEM,
+      prompt: buildPrompt({ ...beat, candidates }, narration),
+      json: true,
+      imageUrls: candidates.map((candidate) => candidate.thumbUrl),
+      cascade: visionCascade(),
+      maxTokens: 900,
+      temperature: 0,
     })
+
+    if (!result.ok) {
+      lastError = `${result.error}${result.attempts.length ? ` (${attemptSummary(result.attempts)})` : ''}`
+      continue
+    }
+
+    const parsed = VisionScoresSchema.safeParse(result.json)
+    if (!parsed.success) {
+      lastError = 'Vision model returned invalid scores.'
+      continue
+    }
+
+    provider = provider ?? result.provider
+    model = model ?? result.model
+    const scores: CandidateScore[] = []
+    for (const entry of parsed.data.scores) {
+      const candidate = candidates[entry.image - 1]
+      if (!candidate) continue
+      scores.push({
+        candidateId: candidate.id,
+        score: normalizeScore(entry.score),
+        reason: (entry.reason || '').slice(0, 200),
+      })
+    }
+    allScores.push(...scores)
+
+    const winner = [...scores].sort((left, right) => right.score - left.score)[0]
+    if (winner && winner.score >= VERIFY_THRESHOLD) {
+      return {
+        verify: {
+          beatId: beat.beatId,
+          scores: allScores,
+          winnerId: winner.candidateId,
+          fallbackId: winner.candidateId,
+        },
+        provider,
+        model,
+      }
+    }
+    lastError = 'No candidate reached the 0.75 match threshold.'
   }
 
-  const ranked = [...scores].sort((left, right) => right.score - left.score)
-  const winner = ranked.find((entry) => entry.score >= 6)
+  const ranked = [...allScores].sort((left, right) => right.score - left.score)
+  const winner = ranked.find((entry) => entry.score >= VERIFY_THRESHOLD)
+  const fallback = ranked[0]
   return {
-    verify: { beatId: beat.beatId, scores, winnerId: winner?.candidateId },
-    provider: result.provider,
-    model: result.model,
+    verify: {
+      beatId: beat.beatId,
+      scores: allScores,
+      winnerId: winner?.candidateId,
+      fallbackId: winner?.candidateId ?? fallback?.candidateId,
+      error: allScores.length === 0 ? lastError : undefined,
+    },
+    provider,
+    model,
   }
 }
 
-/** Vision-checks the top six thumbnails per beat and keeps only scores of 6+. */
+/**
+ * Vision-checks the top six thumbnails per beat. A 0.75 score is the bar for
+ * "verified"; when nothing clears it the best unverified shot is still returned
+ * as a fallback so assembly never leaves a black hole in the edit.
+ */
 export async function verifyPlan(
   project: Project,
   plan: DirectorPlan,
@@ -127,12 +180,8 @@ export async function verifyPlan(
   await Promise.all([worker(), worker()])
 
   const verified = results.filter((beat) => beat.winnerId).length
-  if (verified === 0) {
-    const reason = results.find((beat) => beat.error)?.error
-    throw new Error(
-      reason ?? 'No shot scored 6 or higher. Add a vision-capable key (Gemini or Anthropic) in Settings.',
-    )
-  }
+  const fallback = results.filter((beat) => !beat.winnerId && beat.fallbackId).length
+  onProgress(`Vision verify · ${verified} verified · ${fallback} low-confidence fallback`)
 
   return {
     project: { ...project, updatedAt: Date.now() },

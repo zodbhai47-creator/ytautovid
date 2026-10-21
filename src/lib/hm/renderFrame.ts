@@ -1,11 +1,11 @@
-import type { Timeline, VideoItem } from '@/types/timeline'
+import type { Timeline, Track, VideoItem } from '@/types/timeline'
 import { drawCaptions } from '@/lib/hm/captions'
 import { drawGraphicItem } from '@/lib/hm/graphics'
 import { drawLook, lookFilter } from '@/lib/hm/look'
 import { drawMapItem } from '@/lib/hm/maps/drawMap'
 import { motionAt, sourceTimeAt } from '@/lib/hm/motion'
 import { sourceSize, type FrameSource } from '@/lib/hm/source'
-import { transitionAt } from '@/lib/hm/transitions'
+import { transitionAt, type TransitionState } from '@/lib/hm/transitions'
 
 function paintBackdrop(ctx: CanvasRenderingContext2D, timeline: Timeline): void {
   const gradient = ctx.createLinearGradient(0, 0, timeline.width, timeline.height)
@@ -44,19 +44,61 @@ function coverRect(
   return { x: -width / 2, y: -h / 2, w: width, h }
 }
 
+const HOLD_TRANSITION: TransitionState = {
+  alpha: 1,
+  offsetX: 0,
+  offsetY: 0,
+  scale: 1,
+  blur: 0,
+  wipe: null,
+}
+
+interface Hit {
+  item: VideoItem
+  time: number
+  hold: boolean
+}
+
+/**
+ * Returns the active shot, or the nearest shot frozen at its last/first frame.
+ * This is the safety net that removes black holes from older timelines: if a
+ * gap exists, the previous B-roll is extended rather than exposing the void.
+ */
+function shotAt(track: Track, time: number): Hit | null {
+  const sorted = track.items
+    .filter((item): item is VideoItem => 'assetId' in item)
+    .sort((left, right) => left.start - right.start)
+  const active = sorted.find((item) => time >= item.start && time < item.end)
+  if (active) return { item: active, time, hold: false }
+  let previous: VideoItem | null = null
+  let next: VideoItem | null = null
+  for (const item of sorted) {
+    if (item.end <= time && (!previous || item.end > previous.end)) previous = item
+    if (item.start > time && (!next || item.start < next.start)) next = item
+  }
+  if (previous) {
+    return { item: previous, time: Math.max(previous.start, previous.end - 0.001), hold: true }
+  }
+  if (next) {
+    return { item: next, time: Math.min(next.end - 0.001, next.start + 0.001), hold: true }
+  }
+  return null
+}
+
 function drawVideoItem(
   ctx: CanvasRenderingContext2D,
   timeline: Timeline,
   item: VideoItem,
   time: number,
   sources: FrameSource,
+  hold = false,
 ): void {
   const source = sources.getFrame(item.assetId, sourceTimeAt(item, time))
   if (!source) return
   const size = sourceSize(source)
   if (!size) return
 
-  const transition = transitionAt(item, time, timeline.width, timeline.height)
+  const transition = hold ? HOLD_TRANSITION : transitionAt(item, time, timeline.width, timeline.height)
   if (transition.alpha <= 0.002) return
   const motion = motionAt(item, time)
   const cover = coverRect(size.width, size.height, timeline.width, timeline.height)
@@ -114,12 +156,18 @@ export function renderFrame(
   ctx.clearRect(0, 0, timeline.width, timeline.height)
   paintBackdrop(ctx, timeline)
 
-  for (const type of ['main', 'broll'] as const) {
-    if (timeline.trackState?.[type]?.hidden) continue
-    for (const track of timeline.tracks) {
-      if (track.type !== type) continue
-      const item = track.items.find((entry) => t >= entry.start && t < entry.end)
-      if (item) drawVideoItem(ctx, timeline, item, t, frameSources)
+  const mainTrack = timeline.tracks.find((track) => track.type === 'main')
+  const mainHidden = Boolean(timeline.trackState?.main?.hidden)
+  const main = !mainHidden && mainTrack ? shotAt(mainTrack, t) : null
+  if (main) drawVideoItem(ctx, timeline, main.item, main.time, frameSources, main.hold)
+
+  const brollTrack = timeline.tracks.find((track) => track.type === 'broll')
+  const brollHidden = Boolean(timeline.trackState?.broll?.hidden)
+  const broll = !brollHidden && brollTrack ? shotAt(brollTrack, t) : null
+  if (broll) {
+    // In talking-head mode the main camera owns the gaps between cutaways.
+    if (!broll.hold || !main) {
+      drawVideoItem(ctx, timeline, broll.item, broll.time, frameSources, broll.hold)
     }
   }
 
