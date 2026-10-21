@@ -1,12 +1,12 @@
-import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http'
-import type { ProviderConfig } from './_keys'
+import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http.js'
+import type { ProviderConfig } from './_keys.js'
 import {
   cleanText,
   httpUrl,
   orientationFor,
   type FootageCandidate,
   type SourceResult,
-} from './_footage-types'
+} from './_footage-types.js'
 
 type Orientation = 'landscape' | 'portrait' | 'square'
 

@@ -1,5 +1,5 @@
 import { lookup } from 'node:dns/promises'
-import { UpstreamError } from './_http'
+import { UpstreamError } from './_http.js'
 
 export interface InlineImage {
   mediaType: string

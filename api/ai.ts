@@ -1,10 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { noStore, requireAuth } from './_auth'
-import { parseEntries, runCascade, type CascadeInput } from './_cascade'
-import { readJsonBody, UpstreamError } from './_http'
-import { loadInlineImages } from './_images'
-import { readOverrides } from './_keys'
-import { clientIp, createRateLimiter } from './_rate-limit'
+import { noStore, requireAuth } from './_auth.js'
+import { parseEntries, runCascade, type CascadeInput } from './_cascade.js'
+import { readJsonBody, UpstreamError } from './_http.js'
+import { loadInlineImages } from './_images.js'
+import { readOverrides } from './_keys.js'
+import { clientIp, createRateLimiter } from './_rate-limit.js'
 
 const limiter = createRateLimiter(50, 10 * 60 * 1000)
 

@@ -4,7 +4,7 @@ import {
   noStore,
   passwordMatches,
   setSessionCookie,
-} from './_auth'
+} from './_auth.js'
 
 const WINDOW_MS = 10 * 60 * 1000
 const MAX_ATTEMPTS = 10

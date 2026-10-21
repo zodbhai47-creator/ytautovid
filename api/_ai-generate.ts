@@ -1,6 +1,6 @@
-import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http'
-import type { InlineImage } from './_images'
-import type { ProviderConfig } from './_keys'
+import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http.js'
+import type { InlineImage } from './_images.js'
+import type { ProviderConfig } from './_keys.js'
 
 export interface GenerateInput {
   system: string

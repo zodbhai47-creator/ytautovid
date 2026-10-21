@@ -1,5 +1,5 @@
-import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http'
-import type { ProviderConfig } from './_keys'
+import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http.js'
+import type { ProviderConfig } from './_keys.js'
 
 export interface ModelInfo {
   id: string

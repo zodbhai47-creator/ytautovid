@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { noStore, requireAuth } from './_auth'
-import { readJsonBody } from './_http'
-import { readOverrides } from './_keys'
-import { searchFootage } from './_footage'
-import { clientIp, createRateLimiter } from './_rate-limit'
+import { noStore, requireAuth } from './_auth.js'
+import { readJsonBody } from './_http.js'
+import { readOverrides } from './_keys.js'
+import { searchFootage } from './_footage.js'
+import { clientIp, createRateLimiter } from './_rate-limit.js'
 
 const limiter = createRateLimiter(90, 10 * 60 * 1000)
 const ASPECTS = new Set(['16:9', '9:16', '1:1', '4:5'])

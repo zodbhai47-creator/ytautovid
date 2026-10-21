@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { noStore, requireAuth } from './_auth'
+import { noStore, requireAuth } from './_auth.js'
 
 export default function handler(req: VercelRequest, res: VercelResponse) {
   noStore(res)

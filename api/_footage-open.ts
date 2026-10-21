@@ -1,6 +1,6 @@
-import { asArray, asRecord, requestJson } from './_http'
-import { checkBaseUrl } from './_keys'
-import { cleanText, httpUrl, type FootageCandidate, type SourceResult } from './_footage-types'
+import { asArray, asRecord, requestJson } from './_http.js'
+import { checkBaseUrl } from './_keys.js'
+import { cleanText, httpUrl, type FootageCandidate, type SourceResult } from './_footage-types.js'
 
 function sourceBase(envName: string, fallback: string): string {
   const raw = process.env[envName]?.trim() || fallback

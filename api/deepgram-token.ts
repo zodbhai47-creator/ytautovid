@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { noStore, requireAuth } from './_auth'
-import { asRecord, endpoint, requestJson, UpstreamError } from './_http'
-import { readOverrides, resolveProvider } from './_keys'
-import { clientIp, createRateLimiter } from './_rate-limit'
+import { noStore, requireAuth } from './_auth.js'
+import { asRecord, endpoint, requestJson, UpstreamError } from './_http.js'
+import { readOverrides, resolveProvider } from './_keys.js'
+import { clientIp, createRateLimiter } from './_rate-limit.js'
 
 const limiter = createRateLimiter(30, 10 * 60 * 1000)
 const TOKEN_TTL_SECONDS = 300

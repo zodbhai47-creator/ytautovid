@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { listAiModels, testAiProvider, type ModelInfo, type TestOutcome } from './_ai-adapters'
-import { listMediaModels, testMediaProvider } from './_media-adapters'
-import type { ProviderConfig } from './_keys'
+import { listAiModels, testAiProvider, type ModelInfo, type TestOutcome } from './_ai-adapters.js'
+import { listMediaModels, testMediaProvider } from './_media-adapters.js'
+import type { ProviderConfig } from './_keys.js'
 
 const CACHE_TTL_MS = 5 * 60 * 1000
 const CACHE_LIMIT = 32

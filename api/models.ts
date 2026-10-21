@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { noStore, requireAuth } from './_auth'
-import { UpstreamError, readJsonBody } from './_http'
-import { isProviderId, readOverrides, resolveProvider } from './_keys'
-import { listModels, providerSupportsModels } from './_providers'
-import { clientIp, createRateLimiter } from './_rate-limit'
+import { noStore, requireAuth } from './_auth.js'
+import { UpstreamError, readJsonBody } from './_http.js'
+import { isProviderId, readOverrides, resolveProvider } from './_keys.js'
+import { listModels, providerSupportsModels } from './_providers.js'
+import { clientIp, createRateLimiter } from './_rate-limit.js'
 
 const limiter = createRateLimiter(80, 10 * 60 * 1000)
 

@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { noStore, requireAuth } from './_auth'
-import { describeProvider, PROVIDERS, readOverrides, resolveProvider } from './_keys'
+import { noStore, requireAuth } from './_auth.js'
+import { describeProvider, PROVIDERS, readOverrides, resolveProvider } from './_keys.js'
 
 /**
  * GET /api/providers — which providers this deployment can reach, from which

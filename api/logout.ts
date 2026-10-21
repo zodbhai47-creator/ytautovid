@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { clearSessionCookie, noStore } from './_auth'
+import { clearSessionCookie, noStore } from './_auth.js'
 
 export default function handler(req: VercelRequest, res: VercelResponse) {
   noStore(res)

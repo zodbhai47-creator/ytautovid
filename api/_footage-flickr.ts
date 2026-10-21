@@ -1,6 +1,6 @@
-import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http'
-import type { ProviderConfig } from './_keys'
-import { cleanText, httpUrl, type FootageCandidate, type SourceResult } from './_footage-types'
+import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http.js'
+import type { ProviderConfig } from './_keys.js'
+import { cleanText, httpUrl, type FootageCandidate, type SourceResult } from './_footage-types.js'
 
 const FLICKR_LICENSES: Record<string, string> = {
   '1': 'CC BY-NC-SA',

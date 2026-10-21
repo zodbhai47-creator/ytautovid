@@ -1,6 +1,6 @@
-import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http'
-import type { ModelInfo, TestOutcome } from './_ai-adapters'
-import type { ProviderConfig } from './_keys'
+import { asArray, asRecord, endpoint, requestJson, UpstreamError } from './_http.js'
+import type { ModelInfo, TestOutcome } from './_ai-adapters.js'
+import type { ProviderConfig } from './_keys.js'
 
 function requireKey(config: ProviderConfig): string {
   if (!config.key) {

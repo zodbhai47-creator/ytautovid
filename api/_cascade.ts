@@ -1,7 +1,7 @@
-import { defaultModel, generateText } from './_ai-generate'
-import { UpstreamError } from './_http'
-import type { InlineImage } from './_images'
-import { isProviderId, resolveProvider, type ProviderId } from './_keys'
+import { defaultModel, generateText } from './_ai-generate.js'
+import { UpstreamError } from './_http.js'
+import type { InlineImage } from './_images.js'
+import { isProviderId, resolveProvider, type ProviderId } from './_keys.js'
 
 export interface CascadeEntryInput {
   providerId: ProviderId
@@ -122,9 +122,11 @@ export function parseJsonLoose(text: string): unknown {
 
 function describe(error: unknown): string {
   if (error instanceof UpstreamError) {
-    return `${error.message}${error.detail ? ` — ${error.detail}` : ''}`.slice(0, 260)
+    const message = String(error.message)
+    const detail = error.detail ? String(error.detail) : ''
+    return `${message}${detail ? ` — ${detail}` : ''}`.slice(0, 260)
   }
-  if (error instanceof Error) return error.message.slice(0, 260)
+  if (error instanceof Error) return String(error.message).slice(0, 260)
   return 'Provider failed.'
 }
 

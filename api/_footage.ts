@@ -1,8 +1,8 @@
-import { resolveProvider } from './_keys'
-import { dimensionFit, type FootageCandidate, type FootageSource, type SourceResult } from './_footage-types'
-import { searchFlickr } from './_footage-flickr'
-import { searchPexels, searchPixabay } from './_footage-keyed'
-import { searchArchive, searchLoc, searchNasa, searchOpenverse, searchWikimedia } from './_footage-open'
+import { resolveProvider } from './_keys.js'
+import { dimensionFit, type FootageCandidate, type FootageSource, type SourceResult } from './_footage-types.js'
+import { searchFlickr } from './_footage-flickr.js'
+import { searchPexels, searchPixabay } from './_footage-keyed.js'
+import { searchArchive, searchLoc, searchNasa, searchOpenverse, searchWikimedia } from './_footage-open.js'
 
 export interface FootageSearchResult {
   candidates: FootageCandidate[]
