@@ -16,6 +16,14 @@ function mapItems(project: Project): MapItem[] {
   return track?.items ?? []
 }
 
+/** A hook overlay may begin at 0:00; tolerate float drift around the opening. */
+const START_EPSILON = 0.001
+const HOOK_WINDOW = 0.05
+
+function startsAtOpen(start: number): boolean {
+  return start >= -START_EPSILON && start <= HOOK_WINDOW
+}
+
 /** Enforces the Phase 4 assembly rules before a draft is marked ready. */
 export async function validateTimeline(
   project: Project,
@@ -71,7 +79,9 @@ export async function validateTimeline(
   )
   add('captions', 'Caption groups match words', words, `${timeline.captions.groups.length} groups`)
 
-  const opening = sorted.find((item) => item.start <= 0.05)
+  const graphics = graphicItems(project)
+  const maps = mapItems(project)
+  const opening = [...sorted, ...graphics, ...maps].find((item) => startsAtOpen(item.start))
   add(
     'opening',
     'Hook visual starts at 0:00',
@@ -79,11 +89,10 @@ export async function validateTimeline(
     opening ? opening.id : 'no verified shot at the open',
   )
 
-  const graphics = graphicItems(project)
   const badGraphics = graphics.filter(
     (item) =>
       item.end - item.start < 1.2 ||
-      item.start < 0 ||
+      item.start < -START_EPSILON ||
       item.end > timeline.duration + 0.01 ||
       item.box.x < 0 ||
       item.box.y < 0 ||
@@ -97,9 +106,8 @@ export async function validateTimeline(
     `${graphics.length} overlays`,
   )
 
-  const maps = mapItems(project)
   const badMaps = maps.filter(
-    (item) => item.start < 0 || item.start >= item.end || item.end > timeline.duration + 0.01,
+    (item) => item.start < -START_EPSILON || item.start >= item.end || item.end > timeline.duration + 0.01,
   )
   add('maps', 'Map scenes fit the timeline', badMaps.length === 0, `${maps.length} scenes`)
 
