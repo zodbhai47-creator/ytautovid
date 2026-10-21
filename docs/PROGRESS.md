@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 8 complete — October 2026_
+_Last updated: Phase 9 complete — October 2026_
 
 ## Done
 
@@ -592,11 +592,95 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
   every `src`/`api` `.ts`/`.tsx` file is under 300 lines (largest `editorStore.ts` at 295,
   `ingest.ts` at 294 and `ProviderCard.tsx` at 293).
 
-## Next — Phase 9 Style Studio
+### Phase 9 — Style Studio and reference learning
+- **Style catalog:** `/styles` now ships eight complete `EditStyle` recipes — Documentary Clean,
+  History Archive, YouTube Explainer, Fast Shorts, Podcast Clips, Cinematic Story,
+  Business / Finance and Minimal. Each differs in pacing, B-roll density, graphic templates,
+  camera motion, transition cycle, grade, texture, letterbox, caption size/position/case/box and
+  music/SFX policy.
+- **Schema and storage:** `styleSchema.ts` validates built-in, imported and AI-learned styles with
+  zod. Built-ins stay read-only; editing one and saving creates a custom copy. Custom styles can be
+  edited in place, renamed, duplicated, exported as `.json`, imported with validation, and deleted
+  only after confirmation. Built-in ids can never be overwritten.
+- **Editor and live preview:** the right-hand Style Studio edits every field across Pacing, Motion,
+  Captions, Look, Graphics and Sound. A deterministic ten-second sample timeline is rebuilt on each
+  change and rendered through the same `renderFrame` path used by preview/export. It exercises cuts,
+  B-roll windows, punch-ins/zoom drift, transitions, grade, grain/vignette, letterbox, caption
+  styling and the accent graphic. Live metrics show cuts, beat length, B-roll density, cutaways,
+  caption size, case, position, motion and transitions.
+- **Reference learning:** the **Learn from reference** drawer accepts MP4/MOV/WebM up to three
+  minutes. It validates duration and dimensions, scans cut frequency on a 10 fps source-time grid
+  while playing at 3×, samples eight evenly spaced frames, measures average RGB / colour temperature
+  and uniform top/bottom letterbox bars, maps the nearest supported aspect, and combines the eight
+  frames into one labelled 2×4 contact sheet. Only that contact sheet is sent to `/api/ai`.
+- **AI style proposal:** the vision prompt includes the measured stats and demands one `EditStyle`
+  JSON object. The response is parsed and checked with `LearnedStyleSchema`; one repair retry gets
+  the schema errors before the analysis fails. The review drawer shows the measured stats, contact
+  sheet, provider/model, a proposed-style preview and the complete JSON. The user can rename the
+  proposal and must press **Save style** before it is persisted.
+- **Pipeline integration:** `configFromStyle()` derives the existing flat pipeline config from any
+  built-in or custom style. `styleMotions.ts` maps style camera/motion policy into main and B-roll
+  clips, `styleTransition()` cycles the style's transitions, and the AI director prompt includes
+  motion language, preferred transitions and director notes. Custom styles appear in the dashboard
+  count and the new-project style selector.
+- **Files:** new studio UI lives in `src/components/styles/`; full presets, sample timeline,
+  reference sampling, cut scanning, pixel measurement, contact sheet, learning and file helpers live
+  in `src/lib/styles/`. `StylesPage.tsx` stays under 300 lines after splitting the library, editor,
+  preview and reference review.
 
-- Turn `/styles` into the editable Style Studio, surface eight meaningfully different built-in
-  presets, and add reference-video learning. Saved exports are still not browsable in the Library;
-  promote throwaway harnesses into committed tests when the test runner lands.
+#### How to verify Phase 9
+
+1. Open `/styles` and confirm eight built-in cards. Select each and compare pacing, B-roll density,
+   transition, grade, caption size and aspect in the live preview.
+2. Change pacing, B-roll density, a camera toggle, a transition, caption size/case/position, grade,
+   vignette/grain, letterbox, graphics, accent, music/SFX and director notes. The preview and metrics
+   must update immediately.
+3. Edit a built-in and **Save as custom**; confirm the original built-in is unchanged. Rename,
+   duplicate, export, import and delete the custom copy. Cancel must preserve it; confirming delete
+   must remove it. Confirm the custom style appears in **New project**.
+4. Open **Learn from reference**, upload a clip under three minutes and keep the tab visible. Confirm
+   cuts/min, shot length, aspect, colour temperature, letterbox and eight frames. Review the AI
+   proposal and JSON, rename it and save; reload and confirm it persists.
+5. Try a clip over three minutes: it must be rejected with the trim message. Switch away during
+   analysis: the run is stopped with an explanation rather than saving an inaccurate style.
+6. `npm run build` and `npm run lint` must pass; lint retains only warnings.
+
+### Verification evidence (Phase 9)
+
+- **Built-in variety:** a dynamic render of all eight presets at `4.9 s` produced eight distinct
+  canvas hashes, aspect sizes `960×540` / `540×960`, caption sizes
+  `52, 46, 58, 68, 60, 42, 54, 40 px`, cut counts `3–5`, cutaway counts `2–3`, grades
+  `matte, vintage, punchy, warm, teal-orange, cool, none`, and transition cycles led by
+  `fade, dip-black, slide-left, whip`. Every sample timeline was exactly `10 s`.
+- **Live editing and CRUD:** editing a built-in copy changed the preview name, metrics from `3 cuts`
+  to `5 cuts`, `52 px` to `64 px`, `4 words/card` to `UPPERCASE`, added a caption background and
+  showed `PUNCHY` + `letterbox`. Saving created a custom id and preserved the built-in. Rename,
+  duplicate, cancel-delete and confirm-delete all passed; delete returned selection to Documentary
+  Clean. Export produced a 1,391-byte `qa-renamed-style.json` with the edited fields, and importing
+  that file created a second custom style with a new id. Both custom styles appeared in
+  `CreateProjectDialog`.
+- **Reference measurements:** a 6 s 720×1280 test clip measured 2 cuts, 20 cuts/min, 2.00 s average
+  shot, warm RGB 165/82/52, aspect 9:16, no letterbox, and eight sampled frames. A 6 s 640×360
+  letterboxed clip measured 24.4% bars and 16:9. A 190 s clip was rejected by the three-minute cap.
+  The generated contact sheet was 1280×360 with eight labelled cells and the expected colour plates.
+- **AI validation and review:** a mocked `/api/ai` first returned `captions.size = 4`, which failed
+  zod and triggered exactly one repair request; the second valid response reached the review with
+  **repaired once after schema validation**, measured stats, contact sheet, full JSON and preview.
+  A valid first pass shows **first pass valid**. Saving created a `9:16` custom style with the
+  proposal's `2.2 s` beats, `80%` B-roll, 68 px captions, punchy grade and letterbox policy.
+- **Pipeline:** `styleConfig()` returned the custom `9:16`, 2.05 s beat, 74% B-roll, 72 px captions,
+  warm grade, punch-ins/shake/whip and `cut / whip / zoom-through / slide-up` transitions.
+  `assembleTimeline()` with that config produced a `1080×1920` timeline whose four main clips used
+  punch/zoom/shake motions and transitions `cut → whip → zoom-through → slide-up`.
+- **Build/lint/size:** `npm run build` passes (`tsc -b && vite build`, 2,429 modules). `npm run lint`
+  reports only warnings (no errors), including pre-existing effect/export warnings. Every `.ts`/`.tsx`
+  in `src/` and `api/` is under 300 lines; the largest is `StylesPage.tsx` at 298.
+
+## Next — Phase 10
+
+- Promote the throwaway browser/CDP verification scripts into a committed test runner, add a
+  browsable export library, and consider a server-side provider health panel. Style Studio and
+  reference learning are complete.
 
 ## Known issues / notes
 

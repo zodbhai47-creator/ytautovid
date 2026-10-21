@@ -13,6 +13,7 @@ import type { Project } from '@/types/timeline'
 import { buildCaptions } from '@/lib/captions'
 import { buildGraphicsTrack } from '@/lib/pipeline/assembleGraphics'
 import { buildMapsTrack } from '@/lib/pipeline/assembleMaps'
+import { styleMotion, styleTransition } from '@/lib/pipeline/styleMotions'
 import type { StyleConfig } from '@/lib/styleConfig'
 
 const LIMITS = { min: 1.2, max: 5.5, repeatWindow: 60 }
@@ -45,7 +46,7 @@ function stockRef(candidate: FootageCandidate): AssetRef {
   }
 }
 
-function mainTrack(project: Project, cuts: CutsData): Track {
+function mainTrack(project: Project, cuts: CutsData, style: StyleConfig): Track {
   const source = project.assets.find((asset) => asset.kind === 'video' && asset.origin === 'upload')
   const items: VideoItem[] = []
   if (!source) return { id: 'main', type: 'main', items }
@@ -56,6 +57,7 @@ function mainTrack(project: Project, cuts: CutsData): Track {
     const srcIn = Math.min(segment.start, Math.max(0, sourceDuration - 0.2))
     const length = Math.min(segment.end - segment.start, sourceDuration - srcIn)
     if (!(length > 0.1)) break
+    const camera = styleMotion(style, index)
     items.push({
       id: `main-${index + 1}`,
       assetId: source.id,
@@ -65,8 +67,8 @@ function mainTrack(project: Project, cuts: CutsData): Track {
       speed: 1,
       volume: 0,
       transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0 },
-      motion: [{ kind: 'zoom', from: 1, to: 1.025, ease: 'linear' }],
-      transitionIn: { kind: 'cut', dur: 0 },
+      motion: camera.motion,
+      transitionIn: styleTransition(style, index),
     })
     cursor += length
   }
@@ -135,6 +137,7 @@ function brollTrack(
         continue
       }
 
+      const camera = styleMotion(style, items.length + 10, isImage)
       items.push({
         id: `broll-${items.length + 1}`,
         assetId: ensureAsset(candidate),
@@ -144,14 +147,9 @@ function brollTrack(
         speed: 1,
         volume: 0,
         transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0 },
-        motion: isImage ? [] : [{ kind: 'zoom', from: 1.02, to: 1.08, ease: 'easeOutCubic' }],
-        kenBurns: isImage
-          ? {
-              from: { x: 0, y: 0, w: 1, h: 1 },
-              to: { x: 0.055, y: 0.045, w: 0.89, h: 0.9 },
-            }
-          : undefined,
-        transitionIn: { kind: 'cut', dur: 0 },
+        motion: camera.motion,
+        kenBurns: camera.kenBurns,
+        transitionIn: styleTransition(style, items.length + 1),
         beatId: beat.id,
       })
       lastUsed.set(candidate.id, cursor)
@@ -181,7 +179,7 @@ export async function assembleTimeline(
 ): Promise<{ project: Project; data: AssembleData }> {
   onProgress('Assembling the HyperMotion timeline')
   const { width, height } = dimensions(style.aspect)
-  const main = mainTrack(project, cuts)
+  const main = mainTrack(project, cuts, style)
   const broll = brollTrack(plan, search, verify, style)
   const captions = buildCaptions(cuts.words, style.caption)
   const graphics = buildGraphicsTrack(plan, style, cuts.duration)

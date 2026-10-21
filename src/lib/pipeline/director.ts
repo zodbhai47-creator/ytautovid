@@ -46,6 +46,9 @@ Aspect: ${style.aspect}
 Style: ${style.name}
 Target beat length: about ${style.pacing.avgBeat}s (video-first pacing, no beat longer than ${Math.ceil(style.pacing.avgBeat * 2)}s)
 Footage density: ${Math.round(density * 100)}% of the runtime should be covered by stock footage.
+Camera language: ${style.motion.punchIns ? 'punch-ins, ' : ''}${style.motion.zoomDrift ? 'slow zoom drift, ' : ''}${style.motion.shake ? 'occasional shake, ' : ''}${style.motion.whip ? 'whip transitions' : 'clean transitions'}
+Preferred transitions: ${style.transitions.join(', ')}
+Director notes: ${style.directorNotes || 'no additional notes'}
 
 Transcript with timeline timestamps:
 ${formatTranscript(cuts.words)}

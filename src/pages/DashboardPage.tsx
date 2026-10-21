@@ -21,7 +21,7 @@ import { ProjectCard } from '@/components/project/ProjectCard'
 import { deleteProject, storageErrorMessage } from '@/lib/db'
 import { useProjects, useStorageEstimate } from '@/hooks/useProjects'
 import { useCreateProjectFlow, AUDIO_ACCEPT, VIDEO_ACCEPT } from '@/hooks/useCreateProjectFlow'
-import { BUILT_IN_STYLES } from '@/lib/stylePresets'
+import { allStyleSummaries } from '@/lib/stylePresets'
 import { formatBytes } from '@/lib/utils'
 
 export function DashboardPage() {
@@ -72,6 +72,8 @@ export function DashboardPage() {
   const recent = projects?.slice(0, 6) ?? []
   const draftCount = projects?.filter((project) => project.status === 'draft').length ?? 0
   const exportCount = projects?.reduce((total, project) => total + project.exports.length, 0) ?? 0
+  const styles = allStyleSummaries()
+  const customStyleCount = styles.filter((style) => !style.builtIn).length
 
   const stats = [
     {
@@ -94,8 +96,8 @@ export function DashboardPage() {
     },
     {
       label: 'Styles',
-      value: String(BUILT_IN_STYLES.length),
-      hint: 'Built-in presets',
+      value: String(styles.length),
+      hint: `${styles.length - customStyleCount} built-in · ${customStyleCount} custom`,
       icon: Palette,
     },
   ]

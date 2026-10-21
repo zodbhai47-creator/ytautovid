@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Info, ShieldCheck } from 'lucide-react'
 import type { Project } from '@/types/timeline'
 import { Button, Input, Modal, Select } from '@/components/ui'
 import { MediaDropField } from '@/components/project/MediaDropField'
 import { createProject, defaultProjectName, IngestError } from '@/lib/ingest'
-import { BUILT_IN_STYLES } from '@/lib/stylePresets'
+import { allStyleSummaries } from '@/lib/stylePresets'
 
 export interface CreateProjectDialogProps {
   initialVideos?: File[]
@@ -47,6 +47,7 @@ export function CreateProjectDialog({
     initialMode ?? (initialVoice && initialVideos.length === 0 ? 'voiceover' : 'talking-head'),
   )
   const [styleId, setStyleId] = useState('documentary-clean')
+  const styles = useMemo(() => allStyleSummaries(), [])
   const [name, setName] = useState(() => {
     const seed = initialVideos[0] ?? initialVoice
     return seed ? defaultProjectName(seed) : ''
@@ -160,9 +161,9 @@ export function CreateProjectDialog({
             value={styleId}
             onChange={(event) => setStyleId(event.target.value)}
             disabled={busy}
-            options={BUILT_IN_STYLES.map((style) => ({
+            options={styles.map((style) => ({
               value: style.id,
-              label: `${style.name} · ${style.aspect}`,
+              label: `${style.name} · ${style.aspect}${style.builtIn ? '' : ' · custom'}`,
             }))}
           />
         </div>
