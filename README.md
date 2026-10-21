@@ -5,16 +5,17 @@ pick a style, and AutoEdit transcribes it, plans the edit with an AI director, f
 free/public-domain B-roll, and builds an editable timeline with captions, motion graphics, maps
 and sound. Preview and export both come from the same canvas renderer.
 
-> **Status: Phase 5 of 12.** The app shell, password gate, provider layer, Settings, local
-> project ingest, transcription/cut list, AI director, footage search + vision verification,
-> timeline assembly and the shared HyperMotion canvas player are in place. Manual editing and
-> MediaBunny export are built phase by phase (see `docs/PROGRESS.md`).
+> **Status: Phase 10 of 12.** The app shell, password gate, provider layer, Settings, local
+> project ingest, full AI pipeline, shared HyperMotion renderer, graphics/maps, MediaBunny export,
+> CapCut-style editor, Style Studio and the real-data Library are in place. Projects and exports
+> can be searched, filtered, bulk-deleted and downloaded; stock media can be cached and cleared.
+> See `docs/PROGRESS.md` for the phase-by-phase record and QA evidence.
 
 ## Stack
 
 - Vite + React + TypeScript (strict) + Tailwind CSS + React Router
-- zustand, zod, idb, nanoid (added as the phases need them)
-- mediabunny for decode / WebCodecs export — Phase 6 (after Phase 5 sign-off)
+- zustand, zod, idb, nanoid
+- mediabunny for decode and WebCodecs MP4/WebM export
 - Vercel serverless functions in `/api` hold every secret
 
 ## Local development
@@ -51,7 +52,8 @@ VITE_DEV_BYPASS_AUTH=true
 npm run dev
 ```
 
-The bypass is compiled out of production builds and never affects the deployed gate.
+The bypass is compiled out of production builds and never affects the deployed gate. The
+`/dev/render` render lab is also dev-only; production builds omit both the route and its chunk.
 
 ## Scripts
 
@@ -81,11 +83,31 @@ leaves the browser; generation only sends the extracted voice WAV to Deepgram an
 thumbnails to the configured AI provider.
 
 - Dashboard and Library read the same IndexedDB records; cards, counts and the storage meter are real.
-- Deleting a project or a source file removes its blobs in the same transaction.
+- Deleting a project removes its assets, timeline and saved exports in one transaction. Deleting a
+  single export leaves the project, its source media and its timeline untouched.
 - Browser data is per-profile. Clearing site data or using another browser/profile means the
   projects are gone; there is no cloud sync.
-- The timeline contract in `src/types/timeline.ts` is already the source of truth for later phases.
-  Ingest only marks the `ingest` pipeline step done and fills `project.pipeline.ingest.data`.
+- The timeline contract in `src/types/timeline.ts` is the single source of truth for preview,
+  editing and export. Ingest marks `ingest` done and stores source metadata in the pipeline.
+
+## Library, exports and stock cache
+
+- `/library` has separate **Projects** and **Exports** scopes, live counts, name search,
+  status/format filters, newest/oldest/name/largest sorting, selectable cards and confirmed
+  single or bulk deletion. Export cards show the real encoded size, can download the saved blob and
+  open the owning project.
+- The storage panel accounts for uploads, generated speech audio, saved exports, cached stock media
+  and the remaining browser/origin overhead against `navigator.storage.estimate()`.
+- IndexedDB version 2 adds a `stock` store. Stock images fetched during preview/export are cached
+  for reuse; stock videos stay URL-streamed by design. Entries over 32 MB are not cached, and
+  **Clear stock cache** removes only this cache after a confirmation.
+- Export records save their encoded byte size. Older records without `size` fall back to the stored
+  blob, so the Library remains accurate after an upgrade.
+- Empty, loading, filtered-empty and error states are distinct; icon actions include labels and
+  tooltips.
+
+The production `/dev/render` route is compiled out. In development it still plays the synthetic
+motion, graphics and map timelines without an upload.
 
 ## Transcription and AI generation
 
@@ -115,15 +137,15 @@ without duplicating source files.
 8. **Validate + preview** — checks track bounds, asset references, caption ranges and duration,
    then paints the draft through the shared canvas renderer with the cut voice track, muted video
    layers, motion, transitions, grade, vignette, grain, letterbox and word-highlighted captions.
-   Play, seek, mute, fullscreen, J/K/L shuttle and Space work; editing stays read-only until the
-   editor phase.
+   Play, seek, mute, fullscreen, J/K/L shuttle and Space work; **Open editor** switches to the
+   full multi-track editor with the same timeline object.
 
 `/api/ai` and `/api/footage` return HTTP 200 with `{ ok: false, error }` for upstream failures so
 the pipeline can show which provider failed instead of losing the message behind a generic 500.
 Vision thumbnails are fetched and inlined server-side; `.env.example` documents the test-only
 `AE_ALLOW_PRIVATE_IMAGES=1` escape hatch. Never enable it in production.
 
-## Shared renderer (Phase 5)
+## Shared renderer
 
 `src/lib/hm/renderFrame.ts` is the only frame renderer. It takes
 `(ctx, timeline, time, frameSources)` and draws in a fixed order: main track → B-roll → look
@@ -131,16 +153,31 @@ Vision thumbnails are fetched and inlined server-side; `.env.example` documents 
 the same frame can be reproduced during export.
 
 - `FrameSource` abstracts decoding. `PreviewSource` pools one video/image per asset, keeps active
-  clips in sync, preloads the next two clips and pauses the rest. Phase 6 adds a MediaBunny
-  `ExportSource` behind the same interface.
+  clips in sync, preloads the next two clips and pauses the rest. A MediaBunny `ExportSource`
+  implements the same interface for frame-accurate encoding.
 - Camera moves are deterministic: punch-in, zoom, pan, shake, Dutch angle and image Ken Burns.
   Transitions include cut, fade, dip-black, dip-white, slide-left, slide-up, whip, zoom-through,
   wipe and blur.
 - `src/components/Player.tsx` is the canvas player used by the project and editor pages. It has
   play/pause, scrub, timecode, mute, fullscreen and J/K/L + Space keyboard control; the cut voice
   track is the audio master and video layers stay muted.
-- `/dev/render` (after unlock) plays a synthetic 22-second timeline demonstrating every motion
-  and transition. It needs no uploads and is useful for checking the renderer after changes.
+- `/dev/render` (development only) plays the synthetic motion, graphics and map timelines and needs
+  no uploads. It is useful for checking renderer changes; production builds remove it.
+
+## Editor, styles and export
+
+- `/editor/:id` is a full-screen CapCut-style editor: eight tracks, thumbnail waveforms, zoom and
+  snapping, drag/trim/split/ripple-delete, copy/paste/duplicate, undo/redo, an inspector for every
+  clip property, inline caption editing, B-roll replacement and re-pick, and a Customize drawer with
+  a live preview. Every change mutates the same `Timeline` JSON used by preview and export, and
+  autosaves to IndexedDB after two seconds.
+- `/styles` ships eight complete recipes with different pacing, motion, transitions, grade, caption
+  treatment, graphics and sound policy. Edit against a live ten-second sample, save copies as custom
+  styles, import/export JSON, or learn a new style from a reference clip.
+- Export runs through MediaBunny and the shared `renderFrame` path. Choose MP4 (H.264/AAC) or WebM
+  (VP9/VP8 + Opus), a quality preset and bitrate, then watch render/finalization progress or cancel
+  cleanly. The finished file downloads immediately, is saved in IndexedDB (newest eight per project)
+  and remains available in the Library with its real size and a generated `credits.txt`.
 
 ## Providers and keys
 
@@ -174,13 +211,18 @@ Connection tests and model lists need the API runtime (`npx vercel dev`), not ju
 ```
 api/                     Vercel functions: auth, providers, AI cascade, footage, Deepgram token
 src/components/project/  Project cards, create dialog, media list, pipeline, header, preview
+src/components/editor/   Multi-track timeline, panels, inspector, header and customization drawer
+src/components/library/  Library toolbar, export cards, bulk bar, storage panel and skeletons
+src/components/styles/   Style Studio library, controls, live preview and reference learning
 src/components/Player.tsx Shared canvas player + J/K/L controls
 src/components/preview/  TimelinePreview → shared player adapter
 src/components/settings/ Provider cards, AI cascade, sources, storage
-src/hooks/               Provider data, project generation, asset URLs, storage usage
+src/hooks/               Provider data, generation, asset URLs, editor autosave and Library state
 src/lib/hm/              renderFrame, motion, transitions, look, captions, preview source, render lab
 src/lib/pipeline/        Audio, Deepgram, cuts, director, search, vision verify, assemble, validate
-src/lib/                 API client, key overrides, IndexedDB, ingest, media probes, WAV tools
+src/lib/export/          MediaBunny video encode, audio mixdown, source loading, download, retention
+src/lib/library*.ts      Library filtering/sorting, export flattening, storage stats, delete copy
+src/lib/                 API client, key overrides, IndexedDB v2, ingest, media probes, WAV tools
 src/components/ui/       Design system (Button, Input, Modal, Toast, …)
 src/components/layout/   Sidebar, TopBar, AppShell, auth gate screens
 src/pages/               One file per route

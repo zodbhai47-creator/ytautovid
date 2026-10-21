@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '@/providers/AuthProvider'
 import { ToastProvider } from '@/components/ui'
@@ -10,8 +11,14 @@ import { EditorPage } from '@/pages/EditorPage'
 import { LibraryPage } from '@/pages/LibraryPage'
 import { StylesPage } from '@/pages/StylesPage'
 import { SettingsPage } from '@/pages/SettingsPage'
-import { RenderLabPage } from '@/pages/RenderLabPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+
+/** Dev-only render lab. The production build removes both the route and its chunk. */
+const RenderLabPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/RenderLabPage').then((module) => ({ default: module.RenderLabPage })),
+    )
+  : null
 
 export function App() {
   return (
@@ -21,7 +28,16 @@ export function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route element={<ProtectedRoute />}>
-              <Route path="/dev/render" element={<RenderLabPage />} />
+              {RenderLabPage ? (
+                <Route
+                  path="/dev/render"
+                  element={
+                    <Suspense fallback={<div className="min-h-screen bg-void" />}>
+                      <RenderLabPage />
+                    </Suspense>
+                  }
+                />
+              ) : null}
               <Route path="/editor/:id" element={<EditorPage />} />
               <Route element={<AppShell />}>
                 <Route index element={<DashboardPage />} />

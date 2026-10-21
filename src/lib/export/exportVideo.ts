@@ -14,7 +14,7 @@ import {
 import type { Project, Timeline } from '@/types/timeline'
 import { ExportSource } from '@/lib/hm/exportSource'
 import { renderFrame } from '@/lib/hm/renderFrame'
-import { loadLocalBlob } from '@/lib/export/assets'
+import { loadSourceBlob } from '@/lib/export/assets'
 import { mixTimelineAudio } from '@/lib/export/audioMix'
 import type { ExportSettings } from '@/lib/export/options'
 
@@ -133,7 +133,7 @@ export async function runVideoExport(options: RunExportOptions): Promise<ExportR
   await loadFonts(timeline)
 
   const assets = project.assets
-  const source = new ExportSource({ assets, loadBlob: loadLocalBlob })
+  const source = new ExportSource({ assets, loadBlob: loadSourceBlob })
   const canvas = document.createElement('canvas')
   canvas.width = timeline.width
   canvas.height = timeline.height

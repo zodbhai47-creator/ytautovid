@@ -1,6 +1,6 @@
 # PROGRESS
 
-_Last updated: Phase 9 complete — October 2026_
+_Last updated: Phase 10 complete — October 2026_
 
 ## Done
 
@@ -676,18 +676,109 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
   reports only warnings (no errors), including pre-existing effect/export warnings. Every `.ts`/`.tsx`
   in `src/` and `api/` is under 300 lines; the largest is `StylesPage.tsx` at 298.
 
-## Next — Phase 10
+### Phase 10 — Library, storage, deletion and final QA
+- **Real Library data:** `useLibraryData` reads projects, flattens saved exports and computes the
+  storage breakdown. The page keeps separate **Projects** and **Exports** scopes with live counts,
+  name search, project-status or export-format filters, and newest/oldest/name/largest sorting.
+  Project cards show source + export bytes; export cards show format, real encoded size, relative
+  save time and their owning project.
+- **Storage accounting:** IndexedDB is now version 2 with a `stock` store. `libraryStats.ts` totals
+  uploads, generated speech assets, saved exports, cached stock bytes and the remainder reported by
+  `navigator.storage.estimate()`. Export records now persist `size`; older records fall back to the
+  stored blob so upgrades do not undercount. The meter, per-category rows and per-project sizes all
+  come from these real readings.
+- **Deletion and downloads:** `deleteProject` removes assets, project metadata and export blobs in
+  one transaction. New `deleteExportRecord` removes one export and its blob without touching the
+  project timeline or source media. The Library supports single delete, select mode, select-all,
+  bulk delete, cancellation and a live confirmation summary. Library exports can be downloaded
+  again from their stored blob. A failed partial bulk operation reports removed and failed counts.
+- **Stock cache:** `resolveAssetBlob` and export source loading read stock media from IndexedDB
+  before the network, then cache fetched files up to 32 MB per entry. Stock videos intentionally
+  stay URL-streamed. **Clear stock cache** in the Library requires confirmation, reports the count
+  and bytes reclaimed, and leaves projects, timelines and exports untouched. Settings links to the
+  Library for this maintenance action.
+- **Polish and states:** Library includes a dedicated storage panel, toolbar, bulk bar, export card,
+  loading skeleton and tooltips. Empty, filtered-empty and error states are distinct; cards and
+  icon actions have accessible names. Project cards gained selection overlays and real sizes.
+- **Production /dev route:** `RenderLabPage` is loaded only when `import.meta.env.DEV` is true, so
+  production removes both the `/dev/render` route and its lazy chunk. Development keeps the full
+  motion, graphics and map lab.
+- **Accessibility fixes from the audit:** added a section heading for providers in Settings, an
+  accessible name for the Styles JSON import input, and `<main>` landmarks for every EditorPage
+  loading/error/empty state.
+- **File-size discipline:** Library state/actions live in `useLibraryController`,
+  `useLibraryMaintenance` and `useLibraryData`; cards and panels live under
+  `src/components/library/`; stats, filtering, export flattening and delete copy are separate
+  `src/lib/library*.ts` modules. Every source file remains under 300 lines.
 
-- Promote the throwaway browser/CDP verification scripts into a committed test runner, add a
-  browsable export library, and consider a server-side provider health panel. Style Studio and
-  reference learning are complete.
+#### How to verify Phase 10
+
+1. Open `/library` with existing projects. Confirm project/export counts, real sizes, and the
+   storage meter categories (`Source media`, `Generated audio`, `Saved exports`, `Stock cache`,
+   `Browser metadata`). Reload and compare with the browser's storage estimate.
+2. Search by name, switch project filters (Ready/Drafts/Needs attention), switch to Exports and
+   filter MP4/WebM, then try newest/oldest/name/largest sorting. Check empty and filtered-empty
+   copy, and hover/focus the stock-cache tooltip.
+3. Press **Select**, select several cards, cancel a delete, then confirm it. Verify counts, storage
+   and cards update; confirm project deletion also removes its exports. Download a saved export and
+   verify the toast; confirm a single export delete does not remove the project.
+4. Seed or generate stock cache data, confirm the panel count, press **Clear stock cache**, cancel
+   once, then confirm. The count and bytes must return to zero and projects must remain.
+5. `npm run build` must pass, and `dist/assets/*.js` must contain no `Render lab` or `/dev/render`
+   strings. In dev, `/dev/render` must still render its canvas.
+6. Run Lighthouse accessibility against `/`, `/library`, `/styles`, `/settings`, a project page and
+   the editor. All primary routes should score 100 after the Phase 10 landmark/label fixes.
+
+### Verification evidence (Phase 10)
+
+- **Four-fixture ingest:** imported a 60 s 1080×1920 talking-head clip (584,082 B), a 300 s 1280×720
+  voiceover source trimmed to a 1,288,812 B `/m4a` for the voiceover workflow, a 120 s 1280×720
+  podcast clip (908,092 B) and a 600 s 1920×1080 master (3,799,311 B). Project pages reported
+  `1:00 / 5:00 / 2:00 / 10:00` and the correct dimensions; source rows reported 570 KB, 1.2 MB,
+  887 KB and 3.6 MB.
+- **Library:** initial state showed 4 projects and 4 exports. Source media totalled 6.3 MB, saved
+  exports 2.4 MB and a seeded 4 KB stock entry. Search `podcast` returned one project; Drafts
+  returned the 5 min voiceover project; Ready returned the other three; MP4 and WebM each returned
+  two exports. Largest-first ordered exports 710 KB → 681 KB → 566 KB → 510 KB. Storage and card
+  sizes updated after every deletion.
+- **Export + download:** exported a 6 s, 180-frame 540×960 slice as MP4 (522,118 B) and WebM (681 KB).
+  A second project produced a 710 KB MP4 in 15.6 s; a 640×360 16:9 project produced a 566 KB WebM in
+  23.7 s. The Library download action loaded the stored blob, triggered the download path and showed
+  **Download started** with no console errors.
+- **Deletion:** single export delete removed the 10 min WebM and left three exports. Bulk delete of
+  the 60 s WebM and 2 min MP4 left one 510 KB MP4; cancel left all three selected items intact.
+  Bulk project delete removed the 10 min and 5 min projects, leaving two. Single project delete of
+  the 60 s project removed its remaining export too; IndexedDB then contained exactly 1 project,
+  1 asset, 1 blob and 0 stock entries, with 887 KB of source media and 0 B of exports.
+- **Stock cache:** a seeded 4,096 B stock entry displayed **1 cached file · 4.0 KB**. The confirmation
+  named the count and size; **Clear cache** produced **0 cached files · 0 B**, the success toast, and
+  left the project/export data untouched.
+- **Accessibility:** Lighthouse 13.5.0 initially scored Library and Dashboard 100, Project 100,
+  Settings 98 (`heading-order`), Styles 94 (`label`) and Editor 98 (`landmark-one-main`). After the
+  three fixes, `/`, `/library`, `/styles`, `/settings`, `/project/:id` and `/editor/:id` all score
+  **100**. No console errors appeared during the Library, export or editor runs.
+- **Build/lint/size:** `npm run build` passes (`tsc -b && vite build`, 2,440 modules, 1.58 MB JS /
+  59.78 KB CSS before gzip). `npm run lint` reports only the existing hook/effect fast-refresh
+  warnings and no errors. Every `src`/`api` `.ts`/`.tsx` file is under 300 lines; the largest is
+  `StylesPage.tsx` at 299, followed by `editorStore.ts` at 295 and `ingest.ts` at 294.
+- **Production route:** the built JS contains no `Render lab`, `/dev/render` or render-lab marker
+  string. The development route still loaded its canvas and 22 s motion timeline with an empty
+  console.
+
+## Next — Phase 11
+
+- Promote the throwaway browser/CDP checks into a committed Playwright or Node browser test runner
+  with mocked provider endpoints, and run the full nine-step generation pipeline on the four
+  fixtures in an environment with real keys. Add a final production auth/API smoke test and address
+  the 1.58 MB entry-chunk size warning with route-level code splitting where it is worthwhile.
 
 ## Known issues / notes
 
 - The OS-level download could not be captured by the automated browser harness: its download
-  entries reported `failed` even when the encoded blob parsed correctly. The result panel keeps
-  explicit **Download again** and **Credits.txt** buttons, and the blob is persisted locally; a
-  manual browser download remains the one UI path not captured end-to-end by automation.
+  entries reported `failed` even when the encoded blob parsed correctly. Phase 10 verified the
+  Library download path, blob load and **Download started** toast, but the saved file on disk still
+  needs a manual check. The result panel keeps explicit **Download again** and **Credits.txt**
+  buttons, and the blob is persisted locally.
 - Export encoding depends on browser WebCodecs support. H.264 MP4 may be unavailable in some
   browsers; WebM (VP9/VP8 + Opus) is the fallback. `BufferTarget` holds the finalized file in
   memory, so very long or high-bitrate exports can consume significant RAM.
@@ -695,11 +786,18 @@ labels removed; toast container exposed as a labelled region; login wrapped in `
   Generated graphics currently use the seven templates listed above, not every registry template.
 - Uploaded files live only in the current browser profile (IndexedDB). Clearing site data
   deletes them; there is no cloud sync. The 4 GB per-file cap and browser quota are enforced.
+- `navigator.storage.estimate()` can lag IndexedDB compaction after a deletion, so the Library's
+  **Browser metadata** row may temporarily include pages the browser has not reclaimed yet. The
+  platform estimate is still shown as-is; tracked categories and per-project sizes are exact.
+- Phase 10 browser QA used no provider keys, so the full nine-step AI generation pipeline was not
+  rerun on the four fixtures. Ingest, project pages, editing, export, Library, storage, deletion and
+  cache maintenance were exercised; Phase 4–9 evidence covers the provider-mocked pipeline.
 - `api/_auth.ts` starts with `_`; it is a helper module, not a public endpoint.
 - No committed test runner yet. Phase 1 auth (17 checks), Phase 2 providers (47), Phase 3 ingest
   (26), Phase 4 API (8), Phase 4 browser flow (43), Phase 5 render lab (11), Phase 5 project
-  preview (6) and Phase 6 renderer/export checks ran from throwaway scripts in the OS temp folder.
-  Promoting them needs a bundled TS test entry so Node can resolve the extensionless API imports.
+  preview (6), Phase 6 renderer/export checks, Phase 7 export checks and the Phase 10 Library QA
+  ran from throwaway browser/CDP scripts in the OS temp folder. Promoting them needs a bundled TS
+  test entry so Node can resolve the extensionless API imports.
 - A provider may be unreachable from the deployment region (for example a proxy that only
   allows certain IPs). The Test button reports the transport failure rather than guessing.
 - `npm install` reports dev-tooling audit warnings and npm 11 blocked esbuild's postinstall;

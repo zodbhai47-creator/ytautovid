@@ -131,7 +131,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           <p className="mt-1.5 font-mono text-[10px] text-content-faint">Quota available</p>
         </div>
 
-        <p className="px-1 font-mono text-[10px] text-content-faint">v0.1.0 · Phase 9</p>
+        <p className="px-1 font-mono text-[10px] text-content-faint">v0.1.0 · Phase 10</p>
       </div>
     </aside>
   )

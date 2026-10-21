@@ -36,3 +36,9 @@ export type { EmptyStateProps } from './empty-state'
 
 export { Card, CardBody, CardFooter, CardHeader } from './card'
 export type { CardHeaderProps } from './card'
+
+export { Tooltip } from './tooltip'
+export type { TooltipProps } from './tooltip'
+
+export { Skeleton } from './skeleton'
+export type { SkeletonProps } from './skeleton'

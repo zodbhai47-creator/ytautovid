@@ -149,6 +149,7 @@ export function StylesPage() {
             ref={importRef}
             type="file"
             accept="application/json,.json"
+            aria-label="Import style JSON"
             className="sr-only"
             onChange={(event) => {
               void importStyle(event.target.files?.[0] ?? null)

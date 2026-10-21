@@ -1,87 +1,69 @@
-import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Database, FolderOpen, HardDrive, Plus, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
-import type { Project } from '@/types/timeline'
-import { Button, ConfirmDialog, EmptyState, Input, Select, useToast } from '@/components/ui'
+import { CheckSquare, FileVideo, FolderOpen, Plus } from 'lucide-react'
+import { Button, ConfirmDialog, EmptyState } from '@/components/ui'
+import { ExportCard } from '@/components/library/ExportCard'
+import { LibraryBulkBar } from '@/components/library/LibraryBulkBar'
+import { LibrarySkeleton } from '@/components/library/LibrarySkeleton'
+import { LibraryStoragePanel, LocalOnlyNote } from '@/components/library/LibraryStoragePanel'
+import { LibraryToolbar } from '@/components/library/LibraryToolbar'
 import { ProjectCard } from '@/components/project/ProjectCard'
-import { deleteProject, storageErrorMessage } from '@/lib/db'
-import { useProjects, useStorageEstimate } from '@/hooks/useProjects'
-import { cn, formatBytes } from '@/lib/utils'
-
-type FilterId = 'all' | 'ready' | 'draft' | 'error'
-
-const filters: { id: FilterId; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'ready', label: 'Ready' },
-  { id: 'draft', label: 'Drafts' },
-  { id: 'error', label: 'Needs attention' },
-]
+import { useLibraryController } from '@/hooks/useLibraryController'
+import { formatBytes } from '@/lib/utils'
 
 export function LibraryPage() {
   const navigate = useNavigate()
-  const toast = useToast()
-  const { projects, error, refresh } = useProjects()
-  const storage = useStorageEstimate()
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState('newest')
-  const [filter, setFilter] = useState<FilterId>('all')
-  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null)
-  const [deleting, setDeleting] = useState(false)
+  const library = useLibraryController()
+  const {
+    projects,
+    exports,
+    storage,
+    error,
+    refresh,
+    scope,
+    query,
+    sort,
+    projectFilter,
+    exportFilter,
+    selectMode,
+    selectedProjects,
+    selectedExports,
+    selectedCount,
+    allVisibleSelected,
+    pCounts,
+    eCounts,
+    visibleProjects,
+    visibleExports,
+    visible,
+    changeScope,
+    changeQuery,
+    changeProjectFilter,
+    changeExportFilter,
+    setSort,
+    resetFilters,
+    toggleSelectMode,
+    toggleProject,
+    toggleExport,
+    selectAllVisible,
+    clearSelection,
+    requestDelete,
+    requestBulkDelete,
+    pendingDelete,
+    deleteMeta,
+    deleting,
+    confirmDelete,
+    cancelDelete,
+    stockConfirm,
+    setStockConfirm,
+    clearingStock,
+    clearStock,
+    downloadingId,
+    download,
+  } = library
 
-  const percent = storage.quota > 0 ? Math.min(100, (storage.usage / storage.quota) * 100) : 0
-
-  const counts = useMemo(() => {
-    const list = projects ?? []
-    return {
-      all: list.length,
-      ready: list.filter((project) => project.status === 'ready').length,
-      draft: list.filter((project) => project.status === 'draft').length,
-      error: list.filter((project) => project.status === 'error').length,
-    } satisfies Record<FilterId, number>
-  }, [projects])
-
-  const visible = useMemo(() => {
-    const list = projects ?? []
-    const needle = query.trim().toLowerCase()
-    const matches = list.filter(
-      (project) =>
-        (filter === 'all' || project.status === filter) &&
-        (!needle || project.name.toLowerCase().includes(needle)),
-    )
-    if (sort === 'oldest') return [...matches].sort((left, right) => left.updatedAt - right.updatedAt)
-    if (sort === 'name') return [...matches].sort((left, right) => left.name.localeCompare(right.name))
-    return [...matches].sort((left, right) => right.updatedAt - left.updatedAt)
-  }, [projects, query, filter, sort])
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return
-    const name = deleteTarget.name
-    setDeleting(true)
-    try {
-      await deleteProject(deleteTarget.id)
-      setDeleteTarget(null)
-      refresh()
-      storage.refresh()
-      toast({
-        title: 'Project deleted',
-        description: `${name} was removed from this browser.`,
-        variant: 'success',
-      })
-    } catch (cause) {
-      toast({
-        title: 'Could not delete project',
-        description: storageErrorMessage(cause),
-        variant: 'error',
-      })
-    } finally {
-      setDeleting(false)
-    }
-  }
-
-  const resetFilters = () => {
-    setQuery('')
-    setFilter('all')
-  }
+  const empty = scope === 'projects' ? pCounts.all === 0 : eCounts.all === 0
+  const filtered =
+    query.trim() !== '' ||
+    (scope === 'projects' ? projectFilter !== 'all' : exportFilter !== 'all')
 
   return (
     <div className="mx-auto w-full max-w-[1200px] px-5 py-8 sm:px-8 lg:py-10">
@@ -93,58 +75,36 @@ export function LibraryPage() {
             Every project and export, stored in this browser.
           </p>
         </div>
-        <Button onClick={() => navigate('/')}>
-          <Plus aria-hidden className="h-4 w-4" />
-          New project
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant={selectMode ? 'secondary' : 'ghost'} onClick={toggleSelectMode}>
+            <CheckSquare aria-hidden className="h-4 w-4" />
+            {selectMode ? 'Cancel selection' : 'Select'}
+          </Button>
+          <Button onClick={() => navigate('/')}>
+            <Plus aria-hidden className="h-4 w-4" />
+            New project
+          </Button>
+        </div>
       </div>
 
       <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_320px]">
         <section className="min-w-0">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input
-              aria-label="Search projects"
-              placeholder="Search projects…"
-              leadingIcon={<Search className="h-4 w-4" />}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              containerClassName="sm:max-w-xs"
-            />
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal aria-hidden className="h-4 w-4 text-content-faint" />
-              <Select
-                aria-label="Sort projects"
-                value={sort}
-                onChange={(event) => setSort(event.target.value)}
-                options={[
-                  { value: 'newest', label: 'Newest first' },
-                  { value: 'oldest', label: 'Oldest first' },
-                  { value: 'name', label: 'Name A–Z' },
-                ]}
-                containerClassName="w-40"
-              />
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter projects">
-            {filters.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={filter === item.id}
-                onClick={() => setFilter(item.id)}
-                className={cn(
-                  'rounded-full border px-3 py-1.5 text-xs font-semibold transition',
-                  filter === item.id
-                    ? 'border-accent/50 bg-accent/10 text-accent-soft'
-                    : 'border-line bg-panel/40 text-content-muted hover:border-line-bright hover:text-content',
-                )}
-              >
-                {item.label}
-                <span className="ml-1.5 font-mono text-[10px] text-content-faint">{counts[item.id]}</span>
-              </button>
-            ))}
-          </div>
+          <LibraryToolbar
+            scope={scope}
+            onScopeChange={changeScope}
+            query={query}
+            onQueryChange={changeQuery}
+            sort={sort}
+            onSortChange={setSort}
+            projectFilter={projectFilter}
+            onProjectFilter={changeProjectFilter}
+            exportFilter={exportFilter}
+            onExportFilter={changeExportFilter}
+            projects={pCounts.all}
+            exports={eCounts.all}
+            projectCounts={pCounts}
+            exportCounts={eCounts}
+          />
 
           {error ? (
             <div
@@ -159,49 +119,95 @@ export function LibraryPage() {
           ) : null}
 
           <div className="mt-5">
-            {projects === null ? (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {[0, 1, 2, 3].map((index) => (
-                  <div
-                    key={index}
-                    className="h-56 animate-pulse rounded-xl border border-line/60 bg-panel/40"
-                  />
-                ))}
-              </div>
+            {projects === null || exports === null ? (
+              <LibrarySkeleton scope={scope} />
             ) : visible.length > 0 ? (
               <>
+                {selectMode ? (
+                  <LibraryBulkBar
+                    scope={scope}
+                    selected={selectedCount}
+                    visible={visible.length}
+                    allSelected={allVisibleSelected}
+                    onSelectAll={selectAllVisible}
+                    onClear={clearSelection}
+                    onDelete={requestBulkDelete}
+                  />
+                ) : null}
                 <div className="mb-2 flex items-center justify-between">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-content-faint">
-                    {visible.length} project{visible.length === 1 ? '' : 's'}
+                    {visible.length} {scope === 'projects' ? 'project' : 'export'}
+                    {visible.length === 1 ? '' : 's'}
                   </p>
+                  {filtered ? (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="text-[10px] font-semibold text-content-faint transition hover:text-white"
+                    >
+                      Clear filters
+                    </button>
+                  ) : null}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {visible.map((project) => (
-                    <ProjectCard key={project.id} project={project} onDelete={setDeleteTarget} />
-                  ))}
+                  {scope === 'projects'
+                    ? visibleProjects.map((project) => (
+                        <ProjectCard
+                          key={project.id}
+                          project={project}
+                          size={storage?.projectSizes[project.id] ?? 0}
+                          selectable={selectMode}
+                          selected={selectedProjects.has(project.id)}
+                          onSelect={toggleProject}
+                          onDelete={requestDelete}
+                        />
+                      ))
+                    : visibleExports.map((item) => (
+                        <ExportCard
+                          key={item.id}
+                          item={item}
+                          selectable={selectMode}
+                          selected={selectedExports.has(item.id)}
+                          downloading={downloadingId === item.id}
+                          onSelect={toggleExport}
+                          onOpen={(target) => navigate(`/project/${target.projectId}`)}
+                          onDownload={download}
+                          onDelete={requestDelete}
+                        />
+                      ))}
                 </div>
               </>
             ) : (
               <EmptyState
-                icon={FolderOpen}
+                icon={scope === 'projects' ? FolderOpen : FileVideo}
                 title={
-                  counts.all === 0
-                    ? 'Your library is empty'
-                    : query
-                      ? 'No projects match that search'
-                      : 'Nothing in this filter'
+                  empty
+                    ? scope === 'projects'
+                      ? 'No projects yet'
+                      : 'No exports yet'
+                    : filtered
+                      ? `No ${scope} match those filters`
+                      : `Nothing in this ${scope} filter`
                 }
                 description={
-                  counts.all === 0
-                    ? 'Projects appear here as soon as you upload footage. Exports land in the same card.'
+                  empty
+                    ? scope === 'projects'
+                      ? 'Start with camera footage or a voiceover. Projects appear here as soon as they are created.'
+                      : 'Open a ready project and export an MP4 or WebM. Saved files appear here with real sizes.'
                     : 'Try a different name, or clear the filters.'
                 }
                 action={
-                  counts.all === 0 ? (
-                    <Button size="sm" onClick={() => navigate('/')}>
-                      <Plus aria-hidden className="h-3.5 w-3.5" />
-                      Create a project
-                    </Button>
+                  empty ? (
+                    scope === 'projects' ? (
+                      <Button size="sm" onClick={() => navigate('/')}>
+                        <Plus aria-hidden className="h-3.5 w-3.5" />
+                        Create a project
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" onClick={() => changeScope('projects')}>
+                        View projects
+                      </Button>
+                    )
                   ) : (
                     <Button size="sm" variant="secondary" onClick={resetFilters}>
                       Clear filters
@@ -214,75 +220,39 @@ export function LibraryPage() {
         </section>
 
         <aside className="space-y-4">
-          <div className="panel p-5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <HardDrive aria-hidden className="h-4 w-4 text-accent-soft" />
-                <h2 className="text-sm font-bold text-white">Browser storage</h2>
-              </div>
-              <span className="font-mono text-[10px] text-content-faint">{percent.toFixed(1)}%</span>
-            </div>
-
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-line">
-              <div
-                className="h-full rounded-full bg-accent transition-[width] duration-500"
-                style={{ width: `${Math.max(percent, 0.75)}%` }}
-              />
-            </div>
-
-            <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-content-faint">
-              <span>{formatBytes(storage.usage)} used</span>
-              <span>{storage.quota > 0 ? `${formatBytes(storage.quota)} quota` : 'quota unavailable'}</span>
-            </div>
-
-            <p className="mt-4 text-[11px] leading-relaxed text-content-faint">
-              Uploads, timelines and exports live in IndexedDB. Clearing browser data deletes them
-              permanently.
-            </p>
-
-            <Button
-              size="sm"
-              variant="secondary"
-              className="mt-4 w-full"
-              onClick={() =>
-                toast({
-                  title: 'Stock cache is already empty',
-                  description: 'Cache management arrives with the stock engine in Phase 5.',
-                })
-              }
-            >
-              <Trash2 aria-hidden className="h-3.5 w-3.5" />
-              Clear stock cache
-            </Button>
-          </div>
-
-          <div className="rounded-xl border border-line/60 bg-panel/40 p-4">
-            <div className="flex items-center gap-2">
-              <Database aria-hidden className="h-3.5 w-3.5 text-content-faint" />
-              <p className="text-[11px] font-bold uppercase tracking-wider text-content-muted">
-                Local-only by design
-              </p>
-            </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-content-faint">
-              Projects do not sync between devices. Cloud sync can be added later without changing
-              the timeline format.
-            </p>
-          </div>
+          <LibraryStoragePanel
+            storage={storage}
+            clearingStock={clearingStock}
+            onClearStock={() => setStockConfirm(true)}
+          />
+          <LocalOnlyNote />
         </aside>
       </div>
 
       <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        title="Delete this project?"
-        description={
-          deleteTarget
-            ? `"${deleteTarget.name}" and its uploaded files will be removed from this browser.`
-            : ''
-        }
-        confirmLabel="Delete project"
+        open={Boolean(pendingDelete)}
+        title={deleteMeta.title}
+        description={deleteMeta.description}
+        confirmLabel={deleteMeta.confirmLabel}
         loading={deleting}
         onConfirm={confirmDelete}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={cancelDelete}
+      />
+
+      <ConfirmDialog
+        open={stockConfirm}
+        title="Clear the stock cache?"
+        description={
+          storage
+            ? `${storage.stockCount} cached stock file${
+                storage.stockCount === 1 ? '' : 's'
+              } (${formatBytes(storage.stock)}) will be removed. Projects, timelines and exports are not affected.`
+            : 'Cached stock media will be removed. Projects, timelines and exports are not affected.'
+        }
+        confirmLabel="Clear cache"
+        loading={clearingStock}
+        onConfirm={clearStock}
+        onCancel={() => setStockConfirm(false)}
       />
     </div>
   )

@@ -54,7 +54,12 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => toast({ title: 'Command palette coming soon', description: 'It ships with the editor in Phase 9.' })}
+          onClick={() =>
+            toast({
+              title: 'Command palette coming soon',
+              description: 'Use the sidebar and editor shortcuts for now.',
+            })
+          }
           className={cn(
             'hidden h-8 items-center gap-2 rounded-lg border border-line bg-panel/60 pl-2.5 pr-2 text-xs text-content-faint transition md:flex',
             'hover:border-line-bright hover:text-content',

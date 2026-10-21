@@ -15,6 +15,7 @@ export function ProvidersPanel({ byId, loading, error }: ProvidersPanelProps) {
 
   return (
     <div className="mt-5 animate-fade-in">
+      <h2 className="sr-only">AI providers</h2>
       <div className="mb-4 flex items-start gap-3 rounded-xl border border-accent/25 bg-accent/[0.06] px-4 py-3.5">
         <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-accent-soft" />
         <div className="min-w-0">

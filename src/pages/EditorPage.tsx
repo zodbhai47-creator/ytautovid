@@ -37,16 +37,16 @@ export function EditorPage() {
 
   if (loading) {
     return (
-      <div className="flex h-dvh items-center justify-center gap-2 bg-void text-xs text-content-faint">
+      <main className="flex h-dvh items-center justify-center gap-2 bg-void text-xs text-content-faint">
         <Loader2 className="h-4 w-4 animate-spin text-accent-soft" aria-hidden />
         Loading the edit suite…
-      </div>
+      </main>
     )
   }
 
   if (!project) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-void px-5 py-16">
+      <main className="flex min-h-dvh items-center justify-center bg-void px-5 py-16">
         <EmptyState
           icon={Clapperboard}
           title="Project not found"
@@ -57,13 +57,13 @@ export function EditorPage() {
             </Link>
           }
         />
-      </div>
+      </main>
     )
   }
 
   if (!project.timeline) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-void px-5 py-16">
+      <main className="flex min-h-dvh items-center justify-center bg-void px-5 py-16">
         <EmptyState
           icon={Clapperboard}
           title="No timeline to edit yet"
@@ -74,7 +74,7 @@ export function EditorPage() {
             </Link>
           }
         />
-      </div>
+      </main>
     )
   }
 

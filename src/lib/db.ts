@@ -20,6 +20,15 @@ export interface StoredAsset {
   derived?: 'speech' | 'speech-cut'
 }
 
+/** A stock file fetched once so repeat previews/exports can skip the network. */
+export interface StoredStock {
+  url: string
+  blob: Blob
+  mimeType: string
+  size: number
+  createdAt: number
+}
+
 interface StudioDB extends DBSchema {
   projects: {
     key: string
@@ -35,22 +44,30 @@ interface StudioDB extends DBSchema {
     key: string
     value: Blob
   }
+  stock: {
+    key: string
+    value: StoredStock
+  }
 }
 
 const DB_NAME = 'autoedit-studio'
-const DB_VERSION = 1
+const DB_VERSION = 2
+const STOCK_CACHE_MAX_ENTRY_BYTES = 32 * 1024 * 1024
 
 let database: Promise<IDBPDatabase<StudioDB>> | null = null
 
 function connect(): Promise<IDBPDatabase<StudioDB>> {
   if (!database) {
     database = openDB<StudioDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        const projects = db.createObjectStore('projects', { keyPath: 'id' })
-        projects.createIndex('by-updated', 'updatedAt')
-        const assets = db.createObjectStore('assets', { keyPath: 'id' })
-        assets.createIndex('by-project', 'projectId')
-        db.createObjectStore('blobs')
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          const projects = db.createObjectStore('projects', { keyPath: 'id' })
+          projects.createIndex('by-updated', 'updatedAt')
+          const assets = db.createObjectStore('assets', { keyPath: 'id' })
+          assets.createIndex('by-project', 'projectId')
+          db.createObjectStore('blobs')
+        }
+        if (oldVersion < 2) db.createObjectStore('stock')
       },
     }).catch((error: unknown) => {
       database = null
@@ -96,10 +113,35 @@ export async function deleteProject(id: string): Promise<void> {
   await tx.done
 }
 
+/** Removes one export from a project and deletes its blob in the same transaction. */
+export async function deleteExportRecord(projectId: string, exportId: string): Promise<boolean> {
+  const db = await connect()
+  const tx = db.transaction(['projects', 'blobs'], 'readwrite')
+  const projectStore = tx.objectStore('projects')
+  const project = await projectStore.get(projectId)
+  const entry = project?.exports.find((item) => item.id === exportId)
+  if (!project || !entry) {
+    await tx.done
+    return false
+  }
+  await tx.objectStore('blobs').delete(entry.blobKey)
+  await projectStore.put({
+    ...project,
+    exports: project.exports.filter((item) => item.id !== exportId),
+  })
+  await tx.done
+  return true
+}
+
 export async function listAssets(projectId: string): Promise<StoredAsset[]> {
   const db = await connect()
   const assets = await db.getAllFromIndex('assets', 'by-project', projectId)
   return assets.sort((left, right) => left.createdAt - right.createdAt)
+}
+
+export async function listAllAssets(): Promise<StoredAsset[]> {
+  const db = await connect()
+  return db.getAll('assets')
 }
 
 export async function getAsset(id: string): Promise<StoredAsset | null> {
@@ -137,6 +179,46 @@ export async function putBlob(key: string, blob: Blob): Promise<void> {
 export async function deleteBlob(key: string): Promise<void> {
   const db = await connect()
   await db.delete('blobs', key)
+}
+
+export async function getStockBlob(url: string): Promise<Blob | null> {
+  const db = await connect()
+  return (await db.get('stock', url))?.blob ?? null
+}
+
+/** Caches one stock file, skipping files too large to be worth persisting. */
+export async function putStockBlob(url: string, blob: Blob): Promise<boolean> {
+  if (blob.size > STOCK_CACHE_MAX_ENTRY_BYTES) return false
+  const db = await connect()
+  await db.put(
+    'stock',
+    { url, blob, mimeType: blob.type, size: blob.size, createdAt: Date.now() },
+    url,
+  )
+  return true
+}
+
+export async function stockCacheStats(): Promise<{ count: number; bytes: number }> {
+  const db = await connect()
+  const entries = await db.getAll('stock')
+  return {
+    count: entries.length,
+    bytes: entries.reduce((total, entry) => total + entry.size, 0),
+  }
+}
+
+export async function clearStockCache(): Promise<{ count: number; bytes: number }> {
+  const db = await connect()
+  const tx = db.transaction('stock', 'readwrite')
+  const store = tx.objectStore('stock')
+  const entries = await store.getAll()
+  const stats = {
+    count: entries.length,
+    bytes: entries.reduce((total, entry) => total + entry.size, 0),
+  }
+  await store.clear()
+  await tx.done
+  return stats
 }
 
 export async function storageEstimate(): Promise<{ usage: number; quota: number }> {

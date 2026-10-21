@@ -39,7 +39,14 @@ export interface Project {
   pipeline: Record<PipelineStep, { status: 'todo' | 'running' | 'done' | 'error'; error?: string; data?: unknown }>
   timeline?: Timeline
   assets: AssetRef[] // uploaded + downloaded media (blobs live in IndexedDB)
-  exports: { id: string; createdAt: number; blobKey: string; format: 'mp4' | 'webm' }[]
+  exports: {
+    id: string
+    createdAt: number
+    blobKey: string
+    format: 'mp4' | 'webm'
+    /** Encoded file size when recorded; older exports fall back to the stored blob. */
+    size?: number
+  }[]
   styleOverrides?: StyleOverrides
 }
 

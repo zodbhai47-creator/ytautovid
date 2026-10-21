@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Database, HardDrive, KeyRound } from 'lucide-react'
 import { Button, ConfirmDialog, useToast } from '@/components/ui'
 import { clearOverrides, useOverrides } from '@/lib/keys'
 
 export function StoragePanel() {
+  const navigate = useNavigate()
   const toast = useToast()
   const overrides = useOverrides()
   const names = Object.keys(overrides).sort()
@@ -37,10 +39,17 @@ export function StoragePanel() {
           <span className="text-[11px] text-content-faint">Persistent storage</span>
           <span className="font-mono text-[10px] text-content-faint">asked on first upload</span>
         </div>
-        <Button variant="secondary" size="sm" className="mt-4" onClick={() => undefined} disabled>
-          Clear stock cache
+        <Button
+          variant="secondary"
+          size="sm"
+          className="mt-4"
+          onClick={() => navigate('/library')}
+        >
+          Manage stock cache
         </Button>
-        <p className="mt-2 text-[10px] text-content-faint">Stock cache arrives with the library phase.</p>
+        <p className="mt-2 text-[10px] text-content-faint">
+          Cached stock files and the real storage breakdown are in the Library.
+        </p>
       </div>
 
       <div className="rounded-xl border border-line/80 bg-panel p-5">
